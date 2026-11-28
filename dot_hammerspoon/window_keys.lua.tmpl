@@ -9,7 +9,8 @@
 --   Caps + O                          (app_keys.lua, via M.addKey and M.awaitNext) the next key picks an app to open
 -- Holding Caps Lock does the same as holding Ctrl+Option+Cmd; a tap of Caps Lock still toggles capitals. macOS hands
 -- Caps Lock over as F18 (hidutil, .chezmoidata/macos.toml caps_lock_remap), which M.capsKey turns into these actions.
--- Other modules add keys to the Caps layer (and the prefix) with M.addKey: capture_keys.lua owns C, Shift+C, X, V, M, P.
+-- Other modules add keys to the Caps layer (and the prefix) with M.addKey: capture_keys.lua owns C, Shift+C, X, V, M, P;
+-- dictation.lua owns Space; app_keys.lua owns O.
 -- On Omarchy the same prefix is Ctrl+Alt+Super (private guide ~/guides/omarchy/window-keys). Keys act only when
 -- pressed: nothing re-tiles by itself, so Swish's gestures keep working as before.
 --
@@ -305,7 +306,7 @@ function M.capsKey(kind, key, shift, isRepeat, now)
     return nil, false
   end
   if caps.await and now > caps.await then caps.await = nil end
-  if caps.await and not (isRepeat and caps.swallowed[key]) then
+  if caps.await and not isRepeat then
     caps.await = nil
     caps.used = true
     caps.swallowed[key] = true
@@ -324,7 +325,7 @@ function M.capsKey(kind, key, shift, isRepeat, now)
   local id = (shift and "shift+" or "") .. key
   local extra = not action and M.extra[id]
   if extra then action = "extra " .. id end
-  if (not action or extra) and not caps.used and now - caps.since < ROLL then
+  if (not action or extra or key == "f") and not caps.used and now - caps.since < ROLL then
     caps.held = false
     return "toggle-caps", false
   end

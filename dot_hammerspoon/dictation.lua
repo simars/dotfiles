@@ -48,6 +48,13 @@ function M.rightEvent(isDown, alt, raw)
   return down and "down" or "up", down
 end
 
+-- Right Option arms dictation only when no other modifier is already held (Ctrl, Cmd, Shift, Fn): that is a shortcut
+-- or a gesture, not a dictation press. flags is the table from event:getFlags().
+function M.mayArm(flags)
+  flags = flags or {}
+  return not (flags.ctrl or flags.cmd or flags.shift or flags.fn)
+end
+
 -- argv lists for op = toggle|start|stop; Apple's is the single entry "menu" (see M.appleDictation).
 function M.commands(backend, op, hasCli)
   if backend == "apple" then return { "menu" } end
@@ -73,17 +80,25 @@ function M.backend()
   return fileExists(APP .. "/Contents/Info.plist") and "superwhisper" or "apple"
 end
 
-local APPLE_START = { "Edit", "Start Dictation…" }
-local APPLE_STOP = { "Edit", "Stop Dictation" }
+-- The Edit menu's label differs by macOS version: with or without the ellipsis.
+local APPLE_START = { { "Edit", "Start Dictation…" }, { "Edit", "Start Dictation" } }
+local APPLE_STOP = { { "Edit", "Stop Dictation…" }, { "Edit", "Stop Dictation" } }
+
+local function findItem(app, labels)
+  for _, path in ipairs(labels) do
+    if app:findMenuItem(path) then return path end
+  end
+end
 
 function M.appleDictation(op)
   local app = hs.application.frontmostApplication()
   local ok = false
   if app then
     if op == "toggle" then
-      op = app:findMenuItem(APPLE_STOP) and "stop" or "start"
+      op = findItem(app, APPLE_STOP) and "stop" or "start"
     end
-    ok = app:selectMenuItem(op == "stop" and APPLE_STOP or APPLE_START)
+    local path = findItem(app, op == "stop" and APPLE_STOP or APPLE_START)
+    ok = path and app:selectMenuItem(path) or false
   end
   if not ok then hs.alert.show("Apple dictation: press Control twice") end
 end
@@ -134,20 +149,25 @@ function M.start()
     if M.timer and not M.armed() then M.timer:stop() end
   end
   M.timer = hs.timer.new(0.05, tick)
-  M.tap = hs.eventtap.new({ types.flagsChanged, types.keyDown }, function(event)
+  M.tap = hs.eventtap.new({ types.flagsChanged, types.keyDown, types.leftMouseDown, types.rightMouseDown, types.otherMouseDown }, function(event)
     local now = hs.timer.secondsSinceEpoch()
     if event:getType() == types.flagsChanged then
       if event:getKeyCode() == RIGHT_OPTION then
+        local flags = event:getFlags()
+        local okRaw, raw = pcall(function() return event:rawFlags() & hs.eventtap.event.rawFlagMasks.deviceRightAlternate end)
         local kind
-        local okRaw, raw = pcall(function() return event:getRawEventProperty(hs.eventtap.event.properties.CGEventFlags) end)
-        kind, rightDown = M.rightEvent(rightDown, event:getFlags().alt, okRaw and tonumber(raw) or nil)
+        kind, rightDown = M.rightEvent(rightDown, flags.alt, okRaw and tonumber(raw) or nil)
         if kind == "down" then
-          M.rightOption("down", now)
-          M.timer:start()
+          if M.mayArm(flags) then
+            M.rightOption("down", now)
+            M.timer:start()
+          end
         else
           if M.rightOption("up", now) == "stop" then M.run("stop") end
           M.timer:stop()
         end
+      else
+        M.rightOption("key", now)
       end
     else
       M.rightOption("key", now)

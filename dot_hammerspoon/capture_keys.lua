@@ -29,8 +29,12 @@ function M.actions(clean)
 end
 
 local function pickColor()
-  hs.dialog.color.callback(function(color)
-    if type(color) ~= "table" then return end
+  hs.dialog.color.callback(function(color, closed)
+    if not closed then return end
+    if type(color) ~= "table" or type(color.red) ~= "number" then
+      hs.alert.show("Colour not in RGB")
+      return
+    end
     local function byte(x) return math.floor((x or 0) * 255 + 0.5) end
     hs.pasteboard.setContents(string.format("#%02X%02X%02X", byte(color.red), byte(color.green), byte(color.blue)))
   end)
