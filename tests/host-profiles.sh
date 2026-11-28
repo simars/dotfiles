@@ -1717,16 +1717,17 @@ EOF_LUA
     # key function alerts, an unknown key code is an assertion with a clear message.
     keys_api() { "$lua_bin" - "$work/wk.lua" "$1" << 'EOF_LUA'
 local failBind = arg[2] == "bind-fails"
+local nilBind = arg[2] == "bind-nil"
 local alerts, binds = {}, 0
 hs = {
-  hotkey = { bind = function(_, key, fn) if failBind then error("hotkey " .. key .. " taken") end binds = binds + 1 hs.pressed = fn return {} end },
+  hotkey = { bind = function(_, key, fn) if failBind then error("hotkey " .. key .. " taken") end if nilBind then return nil end binds = binds + 1 hs.pressed = fn return {} end },
   alert = { show = function(m) alerts[#alerts + 1] = m end },
   keycodes = { map = {} },
   eventtap = { event = { properties = {} } },
 }
 local M = dofile(arg[1])
 local out = {}
-if arg[2] == "bind-fails" then
+if arg[2] == "bind-fails" or arg[2] == "bind-nil" then
   local ok, err = M.addKey("c", false, function() end)
   out[#out + 1] = tostring(ok) .. " " .. tostring(err) .. " extra=" .. tostring(M.extra.c) .. " hotkeys=" .. #(M.hotkeys or {})
 elseif arg[2] == "hotkey-errors" or arg[2] == "caps-errors" then
@@ -1749,6 +1750,7 @@ io.write(table.concat(out, " "))
 EOF_LUA
     }
     check "addKey: a failing hotkey bind returns nil and the error, and leaves no key registered" "nil hotkey c taken extra=nil hotkeys=0" "$(keys_api bind-fails | sed 's/^nil [^ ]*: /nil /')"
+    check "addKey: a bind that returns nil (combination not enabled) returns nil and a message, and leaves no key registered" "nil hotkey could not be enabled extra=nil hotkeys=0" "$(keys_api bind-nil)"
     check "addKey: opts.hotkey = false binds nothing but registers the Caps key" "true binds=0 extra=function" "$(keys_api no-hotkey)"
     check "addKey: refuses a built-in window key" "false l is already a window key" "$(keys_api own-key)"
     check "addKey: an error in the function alerts from the hotkey" "Caps key c: boom" "$(keys_api hotkey-errors | sed 's/boom.*/boom/')"

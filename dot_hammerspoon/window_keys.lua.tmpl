@@ -335,7 +335,7 @@ function M.addKey(key, shift, fn, opts)
   local id = (shift and "shift+" or "") .. key
   if M.extra[id] == nil and not (opts and opts.hotkey == false) then
     local ok, bound = pcall(hs.hotkey.bind, shift and PREFIX_SHIFT or PREFIX, key, function() runExtra(id, M.extra[id]) end)
-    if not ok then return nil, bound end
+    if not ok or not bound then return nil, (not ok) and bound or "hotkey could not be enabled" end
     M.hotkeys = M.hotkeys or {}
     M.hotkeys[#M.hotkeys + 1] = bound
   end
