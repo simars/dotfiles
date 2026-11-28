@@ -105,4 +105,4 @@ Without `NO_RUST` the build stops at `cargo: command not found`, and the keychai
 
 `chezmoi apply` ends with the requirement check: `OK` for git and gitleaks when both are in place, `WARN` for a git older than 2.54, and `FAIL` without gitleaks (`brew install gitleaks` pours on Intel).
 
-The Caps+O launcher apps (Claude, Chrome, Cursor, VS Code, Ghostty, Herdr, Antigravity IDE, Gemini, Outlook, 1Password, Slack, Teams, Zoom) are installed by hand where wanted; the apply does not install them here.
+The Caps+O launcher apps (Claude, Chrome, Cursor, VS Code, Ghostty, Herdr, Antigravity IDE, Gemini, Outlook, 1Password, Slack, Teams, Zoom) are installed by hand where wanted; on Intel Macs the apply neither installs them nor reports them missing.

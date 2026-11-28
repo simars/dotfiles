@@ -2628,8 +2628,8 @@ check "darwin casks include antigravity-ide and its cask_apps line" "1 1" \
     "$(sed -n '/^casks = \[/,/^\]/p' .chezmoidata/packages.toml | grep -c '"antigravity-ide"') $(grep -c '^"antigravity-ide" = "Antigravity IDE.app"$' .chezmoidata/packages.toml)"
 check "omarchy AUR list includes antigravity-ide" 1 "$(render omarchy run_onchange_before_00_install_packages.sh.tmpl | grep -c '"antigravity-ide"')"
 render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_launcher_apps() {/,/^}/p' > "$work/la.sh"
-check "darwin runs the launcher apps check, omarchy does not" "yes no" \
-    "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -q '^check_launcher_apps$' && echo yes || echo no) $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -q '^check_launcher_apps$' && echo yes || echo no)"
+check "darwin runs the launcher apps check; omarchy and Intel do not" "yes no no" \
+    "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -q '^check_launcher_apps$' && echo yes || echo no) $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -q '^check_launcher_apps$' && echo yes || echo no) $(render intel run_after_99_assert_requirements.sh.tmpl | grep -q '^check_launcher_apps$' && echo yes || echo no)"
 la="$work/la"; mkdir -p "$la/apps"
 for a in Claude "Google Chrome" Cursor "Visual Studio Code" Ghostty Herdr "Antigravity IDE" "Microsoft Outlook" 1Password Slack "Microsoft Teams (work or school)" zoom.us Gemini; do mkdir -p "$la/apps/$a.app"; done
 la_run() { LAUNCHER_APPS_DIR="$la/apps" "$BASH" -c 'note() { echo "TODO: $1"; }; source "$0"; check_launcher_apps' "$work/la.sh" 2>&1; }

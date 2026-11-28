@@ -325,7 +325,9 @@ check_launcher_apps() {
     [[ "$gemini" == 1 ]] && msg+="${casks:+.} Gemini: download from https://gemini.google.com/app/download"
     note "$msg"
 }
+{{ if eq .chezmoi.arch "arm64" -}}
 check_launcher_apps
+{{ end -}}
 # Dictation (hold Right Option, Caps+Space; cheatsheet "Dictation (macOS and Omarchy)"): read-only. Superwhisper needs
 # its CLI (~/.local/bin/superwhisper, what Hammerspoon starts) and one first launch (permissions, its own shortcuts
 # cleared: Hammerspoon drives it). Apple's dictation keys are only reported, never changed (AGENTS.md 3.5): entry 164
