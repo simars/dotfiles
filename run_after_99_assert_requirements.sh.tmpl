@@ -302,6 +302,30 @@ check_cleanshot() {
     fi
 }
 check_cleanshot
+# Launcher apps (Caps+O, cheatsheet "Open or Switch to an App"): read-only. Teams, Outlook and Zoom are pkg installers
+# that need admin rights, so they are not in brew bundle; one combined to-do lists what is missing. /Applications is
+# looked at directly (mdfind is not reliable over SSH). LAUNCHER_APPS_DIR is for tests.
+check_launcher_apps() {
+    local dir="${LAUNCHER_APPS_DIR:-/Applications}" spec name apps cask missing="" casks="" gemini=0
+    for spec in "Claude|Claude.app|claude" "Chrome|Google Chrome.app|google-chrome" "Cursor|Cursor.app|cursor" \
+        "VS Code|Visual Studio Code.app|visual-studio-code" "Ghostty|Ghostty.app|ghostty" "Herdr|Herdr.app|herdr-app" \
+        "Antigravity IDE|Antigravity IDE.app|antigravity-ide" "Gemini|Gemini.app|" "Outlook|Microsoft Outlook.app|microsoft-outlook" \
+        "1Password|1Password.app|1password" "Slack|Slack.app|slack" \
+        "Teams|Microsoft Teams.app:Microsoft Teams (work or school).app|microsoft-teams" "Zoom|zoom.us.app|zoom"; do
+        IFS='|' read -r name apps cask <<< "$spec"
+        if [[ -d "$dir/${apps%%:*}" || ( "$apps" == *:* && -d "$dir/${apps#*:}" ) ]]; then
+            continue
+        fi
+        missing+="${missing:+, }$name"
+        if [[ -n "$cask" ]]; then casks+="${casks:+ }$cask"; else gemini=1; fi
+    done
+    [[ -z "$missing" ]] && return 0
+    local msg="Open-or-switch apps missing: $missing."
+    [[ -n "$casks" ]] && msg+=" Install: brew install --cask $casks"
+    [[ "$gemini" == 1 ]] && msg+="${casks:+.} Gemini: download from https://gemini.google.com/app/download"
+    note "$msg"
+}
+check_launcher_apps
 # Dictation (hold Right Option, Caps+Space; cheatsheet "Dictation (macOS and Omarchy)"): read-only. Superwhisper needs
 # its CLI (~/.local/bin/superwhisper, what Hammerspoon starts) and one first launch (permissions, its own shortcuts
 # cleared: Hammerspoon drives it). Apple's dictation keys are only reported, never changed (AGENTS.md 3.5): entry 164

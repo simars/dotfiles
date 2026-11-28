@@ -51,6 +51,7 @@ formulae = [
 casks = [
     "1password",
     "1password-cli",
+    "antigravity-ide",
     "claude",
     "cursor",
     "font-jetbrains-mono-nerd-font",
@@ -71,6 +72,7 @@ casks = [
 # brew bundle (.chezmoitemplates/adopt-casks.sh). Tailscale stays per Mac (App Store or standalone variant).
 [darwin.brew.cask_apps]
 "1password" = "1Password.app"
+"antigravity-ide" = "Antigravity IDE.app"
 claude = "Claude.app"
 cursor = "Cursor.app"
 "google-chrome" = "Google Chrome.app"
@@ -109,6 +111,7 @@ pacman = [
     "zsh-autosuggestions"
 ]
 aur = [
+    "antigravity-ide",
     "lunarvim-git",
     "waveterm-bin"
 ]

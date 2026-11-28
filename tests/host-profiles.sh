@@ -161,7 +161,7 @@ for host in intel arch ubuntu debian; do
 done
 # Omarchy installs its listed packages with Omarchy's own commands only, never pacman directly.
 check "omarchy package script installs with omarchy pkg add" 1 "$(grep -c '^install_missing "pkg add" ' "$work/omarchy.packages")"
-check "omarchy package script installs AUR with omarchy pkg aur add" 1 "$(grep -c '^install_missing "pkg aur add" "lunarvim-git" "waveterm-bin"$' "$work/omarchy.packages")"
+check "omarchy package script installs AUR with omarchy pkg aur add" 1 "$(grep -c '^install_missing "pkg aur add" "antigravity-ide" "lunarvim-git" "waveterm-bin"$' "$work/omarchy.packages")"
 check "omarchy package list leaves out bitwarden-cli (Node conflict)" 0 "$(grep -c 'bitwarden' "$work/omarchy.packages")"
 check "omarchy package script never calls pacman or yay" 0 "$(grep -cE 'pacman |yay ' "$work/omarchy.packages")"
 check "omarchy package script installs only from a terminal" 1 "$(grep -c '\[\[ -t 0 && -t 1 \]\]' "$work/omarchy.packages")"
@@ -2622,6 +2622,23 @@ mkdir -p "$ha/app/Herdr.app"
 check "herdr app keys: nothing installed is silent" "" "$(rm -rf "$ha/home/.config/herdr-app"; HOME="$ha/home" HERDR_APP_BUNDLE="$ha/nobundle/Herdr.app" PATH="$ha/empty" "$BASH" -c 'note() { echo "TODO: $1"; }; source "$0"; check_herdr_app_keys' "$work/hak.sh" 2>&1)"
 check "herdr app keys: a bundle without a binary on PATH still gives the keys.json todo" "1" \
     "$(HOME="$ha/home" HERDR_APP_BUNDLE="$ha/app/Herdr.app" PATH="$ha/empty" "$BASH" -c 'note() { echo "TODO: $1"; }; source "$0"; check_herdr_app_keys' "$work/hak.sh" 2>&1 | grep -c 'open the Herdr app once')"
+
+# Launcher apps (Caps+O): casks, and the read-only missing-app report on the Macs
+check "darwin casks include antigravity-ide and its cask_apps line" "1 1" \
+    "$(sed -n '/^casks = \[/,/^\]/p' .chezmoidata/packages.toml | grep -c '"antigravity-ide"') $(grep -c '^"antigravity-ide" = "Antigravity IDE.app"$' .chezmoidata/packages.toml)"
+check "omarchy AUR list includes antigravity-ide" 1 "$(render omarchy run_onchange_before_00_install_packages.sh.tmpl | grep -c '"antigravity-ide"')"
+render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_launcher_apps() {/,/^}/p' > "$work/la.sh"
+check "darwin runs the launcher apps check, omarchy does not" "yes no" \
+    "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -q '^check_launcher_apps$' && echo yes || echo no) $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -q '^check_launcher_apps$' && echo yes || echo no)"
+la="$work/la"; mkdir -p "$la/apps"
+for a in Claude "Google Chrome" Cursor "Visual Studio Code" Ghostty Herdr "Antigravity IDE" "Microsoft Outlook" 1Password Slack "Microsoft Teams (work or school)" zoom.us Gemini; do mkdir -p "$la/apps/$a.app"; done
+la_run() { LAUNCHER_APPS_DIR="$la/apps" "$BASH" -c 'note() { echo "TODO: $1"; }; source "$0"; check_launcher_apps' "$work/la.sh" 2>&1; }
+check "launcher apps: all present (Teams under its work name) is silent" "" "$(la_run)"
+rm -rf "$la/apps/Microsoft Teams (work or school).app"; mkdir -p "$la/apps/Microsoft Teams.app"
+check "launcher apps: Teams under its plain name is silent too" "" "$(la_run)"
+rm -rf "$la/apps/Microsoft Outlook.app" "$la/apps/Gemini.app"
+check "launcher apps: Outlook and Gemini missing give one todo with the cask and the Gemini line" "1 1 1 1" \
+    "$(la_run | grep -c '^TODO') $(la_run | grep -c 'Open-or-switch apps missing: Gemini, Outlook\.') $(la_run | grep -c 'brew install --cask microsoft-outlook') $(la_run | grep -c 'Gemini: download from https://gemini.google.com/app/download')"
 
 echo "$pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]
