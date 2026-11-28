@@ -282,6 +282,26 @@ check_hammerspoon() {
     fi
 }
 check_hammerspoon
+# CleanShot X: Caps+V presses its Record Screen shortcut, which must be Ctrl+Option+Cmd+V. Its preferences keep a
+# shortcut as base64 JSON in a <data> element, wrapped over lines: compare with all whitespace removed. Silent when
+# CleanShot has no preferences (not installed or never opened).
+check_cleanshot() {
+    local want domain prefs found=0
+    want="$(printf '%s' '{"carbonKey":9,"carbonModifiers":6400}' | base64 | tr -d '[:space:]')"
+    for domain in com.getcleanshot.app-setapp pl.maketheweb.cleanshotx; do
+        defaults read "$domain" > /dev/null 2>&1 || continue
+        found=1
+        prefs="$(defaults export "$domain" - 2> /dev/null | tr -d '[:space:]')" || prefs=""
+        if [[ "$prefs" == *"$want"* ]]; then
+            echo "OK:   CleanShot's Record Screen shortcut is Ctrl+Option+Cmd+V"
+            return 0
+        fi
+    done
+    if [[ "$found" == 1 ]]; then
+        note "CleanShot's Record Screen shortcut is not Ctrl+Option+Cmd+V, so Caps+V does not record. Fix: CleanShot: Settings → Shortcuts → Record Screen = Ctrl+Option+Cmd+V (Caps+V)"
+    fi
+}
+check_cleanshot
 {{- if eq .chezmoi.arch "arm64" }}
 # Apps chezmoi installs with Homebrew (.chezmoidata/packages.toml, darwin.brew.cask_apps) that are in /Applications but
 # not Homebrew's and not from the App Store: taking them over failed at install, and the package step does not run

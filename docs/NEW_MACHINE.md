@@ -58,16 +58,18 @@ and apps whose config just changed and need a reload. Follow it until it says no
    Hammerspoon on there, or add it with **+** from `/Applications` if it is not listed. chezmoi's config never asks
    for it (on macOS 27 asking showed the dialog on every config reload). It starts at login after that. The apply
    lists it while it is not running. Its own settings (Dock icon, console on top) can stay off.
-5. **iTerm2, once:** the menu **iTerm2 > Install Claude Code Integration**; choose **Mark Rewritable and Install**.
+5. **CleanShot X, if this Mac has it:** in its Settings → Shortcuts set **Record Screen** to Ctrl+Option+Cmd+V, so
+   Caps+V records (cheatsheet: "Captures"). The apply lists it while the shortcut is not set.
+6. **iTerm2, once:** the menu **iTerm2 > Install Claude Code Integration**; choose **Mark Rewritable and Install**.
    Then quit and reopen iTerm2, so it loads the shared global settings (cheatsheet: "Same iTerm2 on Every Mac").
-6. **Warp, if you use it:** Settings > Features > Keys: Left Option is Meta on, Right Option is Meta off. Warp's
+7. **Warp, if you use it:** Settings > Features > Keys: Left Option is Meta on, Right Option is Meta off. Warp's
    account sync carries it to your other Macs, and chezmoi leaves it alone.
-7. **Screen Sharing control:** System Settings > General > Sharing > **Remote Management** (a script can't turn on
+8. **Screen Sharing control:** System Settings > General > Sharing > **Remote Management** (a script can't turn on
    screen control). The apply lists it while it is off.
-8. **MCP servers:** with each agent's own command or claude.ai connectors (`~/ai-tooling/docs/MCP_NATIVE_SETUP.md`).
+9. **MCP servers:** with each agent's own command or claude.ai connectors (`~/ai-tooling/docs/MCP_NATIVE_SETUP.md`).
    Never run ai-tooling's retired `make mcp-*`.
-9. **Log out and back in** once, for the trackpad settings.
-10. **Check:** `chezmoi apply`. Repeat steps from the list until it says `Nothing to do on this machine`.
+10. **Log out and back in** once, for the trackpad settings.
+11. **Check:** `chezmoi apply`. Repeat steps from the list until it says `Nothing to do on this machine`.
 
 ## B. New Omarchy machine
 

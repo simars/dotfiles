@@ -1529,6 +1529,101 @@ check "init.lua never asks for Accessibility (macOS 27 shows the dialog on every
     "$(grep -c 'accessibilityState' dot_hammerspoon/init.lua)"
 check "init.lua starts the window keys right after the rescue" 'require("window_keys").start()' \
     "$(grep -A1 -xF 'require("window_rescue").start()' dot_hammerspoon/init.lua | tail -1)"
+# Capture keys (Caps+C/Shift+C/X/V/M/P): every Mac, no Linux host; loaded after the window keys inside a pcall.
+for host in darwin intel; do
+    check "$host manages the capture keys" yes "$(manages "$host" .hammerspoon/capture_keys.lua)"
+done
+for host in omarchy arch ubuntu debian; do
+    check "$host has no capture keys" no "$(manages "$host" .hammerspoon/capture_keys.lua)"
+done
+check "init.lua loads capture_keys right after the window keys, inside a pcall that alerts" \
+    'require("window_keys").start()|local capturesOk, capturesErr = pcall(function() require("capture_keys").start() end)|if not capturesOk then hs.alert.show("capture_keys failed: " .. tostring(capturesErr)) end' \
+    "$(grep -A3 -xF 'require("window_keys").start()' dot_hammerspoon/init.lua | grep -v '^--' | paste -sd'|' -)"
+check "the darwin requirement check has the CleanShot record-shortcut check; Omarchy's does not" "yes no" \
+    "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -q '^check_cleanshot() {' && echo yes || echo no) $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -q 'check_cleanshot' && echo yes || echo no)"
+if [[ -n "$luac_bin" ]]; then
+    check "capture keys compile" ok "$("$luac_bin" -p dot_hammerspoon/capture_keys.lua 2>&1 && echo ok)"
+fi
+if [[ -n "$lua_bin" ]]; then
+    cap_actions() { "$lua_bin" - "$1" << 'EOF_LUA'
+hs = {}
+local M = dofile("dot_hammerspoon/capture_keys.lua")
+local actions = M.actions(arg[1] == "true")
+local ids = {}
+for id in pairs(actions) do ids[#ids + 1] = id end
+table.sort(ids)
+local out = {}
+for _, id in ipairs(ids) do out[#out + 1] = id .. "=" .. actions[id].kind .. ":" .. actions[id].value end
+io.write(table.concat(out, "|"))
+EOF_LUA
+    }
+    check "capture keys with CleanShot: its URLs, V presses its own shortcut, P is the colour panel" \
+        "c=url:cleanshot://capture-area|m=url:cleanshot://all-in-one|p=color:|shift+c=url:cleanshot://capture-fullscreen|v=post:v|x=url:cleanshot://capture-text" "$(cap_actions true)"
+    check "capture keys without CleanShot: macOS's own tools, or an alert that says what is missing" \
+        "c=cmd:/usr/sbin/screencapture -i -c|m=cmd:/usr/bin/open -a Screenshot|p=color:|shift+c=cmd:/usr/sbin/screencapture -c|v=alert:Screen recording: use Cmd+Shift+5 (CleanShot X not installed)|x=alert:Text from screen needs CleanShot X" "$(cap_actions false)"
+    # M.start registers the six ids, V without a Hammerspoon hotkey; M.run opens URLs with /usr/bin/open -g (no shell),
+    # copies the picked colour as #RRGGBB.
+    cap_run() { "$lua_bin" - "$1" << 'EOF_LUA'
+local mode, out = arg[1], {}
+local added = {}
+package.loaded.window_keys = {
+  addKey = function(key, shift, fn, opts) added[#added + 1] = (shift and "shift+" or "") .. key .. (opts and opts.hotkey == false and "(caps only)" or "") return true end,
+  postPrefixKey = function(k) out[#out + 1] = "post " .. k end,
+}
+local installed = mode ~= "run-plain"
+local colorCb
+hs = {
+  application = { pathForBundleID = function(id) return installed and id == "pl.maketheweb.cleanshotx" and "/Applications/CleanShot X.app" or nil end },
+  task = { new = function(path, _, args) return { start = function() out[#out + 1] = path .. " " .. table.concat(args, " ") end } end },
+  alert = { show = function(m) out[#out + 1] = "alert " .. m end },
+  pasteboard = { setContents = function(c) out[#out + 1] = "clip " .. c end },
+  dialog = { color = { callback = function(fn) colorCb = fn end, show = function() out[#out + 1] = "panel" end } },
+}
+local M = dofile("dot_hammerspoon/capture_keys.lua")
+if mode == "start" then
+  M.start()
+  io.write(table.concat(added, " "))
+  return
+end
+if mode == "run-color" then
+  M.run("p")
+  colorCb({ red = 1, green = 0.5, blue = 0 })
+else
+  M.run("c") M.run("v") M.run("x")
+end
+io.write(table.concat(out, " | "))
+EOF_LUA
+    }
+    check "capture keys start: six ids, only V is Caps-layer-only" "c shift+c x v(caps only) m p" "$(cap_run start)"
+    check "capture keys run with CleanShot: open -g URL by task (no shell), V posts the prefix key, X opens the URL" \
+        "/usr/bin/open -g cleanshot://capture-area | post v | /usr/bin/open -g cleanshot://capture-text" "$(cap_run run-installed)"
+    check "capture keys run without CleanShot: screencapture by task, alerts for V and X" \
+        "/usr/sbin/screencapture -i -c | alert Screen recording: use Cmd+Shift+5 (CleanShot X not installed) | alert Text from screen needs CleanShot X" "$(cap_run run-plain)"
+    check "capture keys: P shows the colour panel and copies the pick as #RRGGBB" "panel | clip #FF8000" "$(cap_run run-color)"
+fi
+# CleanShot X's Record Screen shortcut must be Ctrl+Option+Cmd+V (so Caps+V reaches it): check_cleanshot reads the
+# app's defaults with a stub `defaults` (read: domain exists; export: plist with the shortcut data wrapped over lines).
+render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_cleanshot() {/,/^}/p' > "$work/cs.sh"
+csd="$work/csd"
+mkdir -p "$csd/bin"
+cat > "$csd/bin/defaults" << 'EOF_DEFAULTS'
+#!/bin/sh
+[ -e "$CSD/domain" ] && [ "$2" = "$(cat "$CSD/domain")" ] || exit 1
+[ "$1" = read ] && exit 0
+cat "$CSD/export"
+EOF_DEFAULTS
+chmod +x "$csd/bin/defaults"
+cs_check() { CSD="$csd" PATH="$csd/bin:$PATH" bash -c 'note() { echo "NOTE: $1"; todo "$1"; }; todo() { echo "TODO: $1"; }; source "$0"; check_cleanshot' "$work/cs.sh" 2>&1 | paste -sd'|' -; }
+rm -f "$csd/domain"
+check "CleanShot not installed (no defaults domain): silent" "" "$(cs_check)"
+echo com.getcleanshot.app-setapp > "$csd/domain"
+b64="$(printf '%s' '{"carbonKey":9,"carbonModifiers":6400}' | base64 | tr -d '\n')"
+check "the Record Screen shortcut JSON is the V key with Ctrl+Option+Cmd" "eyJjYXJib25LZXkiOjksImNhcmJvbk1vZGlmaWVycyI6NjQwMH0=" "$b64"
+printf '<plist><dict><key>recordScreen</key>\n<data>\n\t%s\n\t%s\n</data></dict></plist>\n' "${b64:0:20}" "${b64:20}" > "$csd/export"
+check "CleanShot's Record Screen is Ctrl+Option+Cmd+V (base64 wrapped over lines): OK, no note" "OK:   CleanShot's Record Screen shortcut is Ctrl+Option+Cmd+V" "$(cs_check)"
+printf '<plist><dict><key>recordScreen</key>\n<data>\n\tSomethingElse=\n</data></dict></plist>\n' > "$csd/export"
+check "CleanShot's Record Screen is something else: a note and a to-do that say what to set" "2" \
+    "$(cs_check | tr '|' '\n' | grep -c 'Record Screen = Ctrl+Option+Cmd+V (Caps+V)')"
 if [[ -n "$luac_bin" ]]; then
     check "window keys render and compile" ok "$("$luac_bin" -p "$work/wk.lua" 2>&1 && echo ok)"
 fi
@@ -1618,6 +1713,46 @@ EOF_LUA
     check "caps: an extra key's auto-repeat does not repeat it" "-/c extra c/c -/c" "$(caps_extra down:f18@0 down:c@0.5 down:c:repeat)"
     check "caps: an unregistered letter is still swallowed" "-/c -/c" "$(caps_extra down:f18@0 down:q@0.5)"
     check "caps: rolling fast onto a registered letter is still a Caps tap" "-/c toggle-caps/p" "$(caps_extra down:f18@0 down:c@0.1)"
+    # addKey and postPrefixKey (window_keys), under a minimal hs: a failing bind leaves nothing registered, a failing
+    # key function alerts, an unknown key code is an assertion with a clear message.
+    keys_api() { "$lua_bin" - "$work/wk.lua" "$1" << 'EOF_LUA'
+local failBind = arg[2] == "bind-fails"
+local alerts, binds = {}, 0
+hs = {
+  hotkey = { bind = function(_, key, fn) if failBind then error("hotkey " .. key .. " taken") end binds = binds + 1 hs.pressed = fn return {} end },
+  alert = { show = function(m) alerts[#alerts + 1] = m end },
+  keycodes = { map = {} },
+  eventtap = { event = { properties = {} } },
+}
+local M = dofile(arg[1])
+local out = {}
+if arg[2] == "bind-fails" then
+  local ok, err = M.addKey("c", false, function() end)
+  out[#out + 1] = tostring(ok) .. " " .. tostring(err) .. " extra=" .. tostring(M.extra.c) .. " hotkeys=" .. #(M.hotkeys or {})
+elseif arg[2] == "hotkey-errors" or arg[2] == "caps-errors" then
+  M.addKey("c", false, function() error("boom") end)
+  if arg[2] == "hotkey-errors" then hs.pressed() else
+    local action = M.capsKey("down", "f18", false, false, 0) or M.capsKey("down", "c", false, false, 1)
+    M.capsKey("down", "c", false, false, 1)
+  end
+  out[#out + 1] = alerts[1] and alerts[1]:gsub("^(Caps key c: ).-: ", "%1") or "no alert"
+elseif arg[2] == "no-hotkey" then
+  out[#out + 1] = tostring(M.addKey("v", false, function() end, { hotkey = false })) .. " binds=" .. binds .. " extra=" .. type(M.extra.v)
+elseif arg[2] == "own-key" then
+  local ok, err = pcall(M.addKey, "l", false, function() end)
+  out[#out + 1] = tostring(ok) .. " " .. tostring(err):gsub("^.-: ", "")
+elseif arg[2] == "unknown-code" then
+  local ok, err = pcall(M.postPrefixKey, "nope")
+  out[#out + 1] = tostring(ok) .. " " .. tostring(err):gsub("^.-:%d+: ", "")
+end
+io.write(table.concat(out, " "))
+EOF_LUA
+    }
+    check "addKey: a failing hotkey bind returns nil and the error, and leaves no key registered" "nil hotkey c taken extra=nil hotkeys=0" "$(keys_api bind-fails | sed 's/^nil [^ ]*: /nil /')"
+    check "addKey: opts.hotkey = false binds nothing but registers the Caps key" "true binds=0 extra=function" "$(keys_api no-hotkey)"
+    check "addKey: refuses a built-in window key" "false l is already a window key" "$(keys_api own-key)"
+    check "addKey: an error in the function alerts from the hotkey" "Caps key c: boom" "$(keys_api hotkey-errors | sed 's/boom.*/boom/')"
+    check "postPrefixKey: an unknown key is an assertion with a clear message" "false window_keys: no key code for nope" "$(keys_api unknown-code)"
     # Send and go to desktop under a stand-in Hammerspoon (tests/hammerspoon-stub.lua): key codes, never key names;
     # the mouse button always comes back up; nothing is clicked while keys are held or on a button.
     stub() { "$lua_bin" tests/hammerspoon-stub.lua "$work/wk.lua" "$1"; }

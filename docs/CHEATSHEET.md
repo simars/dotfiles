@@ -227,7 +227,7 @@ Cmd+Tab picks an app, not a window: when every window of the app is minimized, o
 
 * **Stacked:** each window brought back is centered on the screen you are using, the next one 40 px down and right, the last one focused; a short alert says what came back ("Nothing minimized or off-screen" otherwise).
 * **Not moved:** windows on another Space (Cmd+Tab switches to their Space: macOS's default, System Settings > Desktop & Dock > Mission Control) and windows that are simply on another screen.
-* **Hammerspoon** comes with the other casks (Intel Macs: by hand, `docs/INTEL_MACS.md`). chezmoi writes `~/.hammerspoon/init.lua`, `window_rescue.lua` and `window_keys.lua` ("Window Keys" below); put this Mac's own additions in `~/.hammerspoon/local.lua`. It reloads itself when they change and starts at login. Once per Mac: open it, choose Open at macOS's downloaded-app question, and switch it on in System Settings > Privacy & Security > Device Control and Data Access (Accessibility before macOS 27; add it with + if it is not listed). The config never asks for that permission itself: on macOS 27 asking showed "Hammerspoon would like to control this Mac" on every config reload. The apply lists Hammerspoon until it runs.
+* **Hammerspoon** comes with the other casks (Intel Macs: by hand, `docs/INTEL_MACS.md`). chezmoi writes `~/.hammerspoon/init.lua`, `window_rescue.lua`, `window_keys.lua` and `capture_keys.lua` ("Window Keys" and "Captures" below); put this Mac's own additions in `~/.hammerspoon/local.lua`. It reloads itself when they change and starts at login. Once per Mac: open it, choose Open at macOS's downloaded-app question, and switch it on in System Settings > Privacy & Security > Device Control and Data Access (Accessibility before macOS 27; add it with + if it is not listed). The config never asks for that permission itself: on macOS 27 asking showed "Hammerspoon would like to control this Mac" on every config reload. The apply lists Hammerspoon until it runs.
 * **Closed to the tray** (the window closed, the app still running in the menu bar or Omarchy's tray): there is no window to bring back. Open the app again, or use its tray icon.
 * **Check it:** each run adds a line to `~/Library/Logs/window-rescue.log`. Over SSH: `open -g "hammerspoon://window-rescue"` (`?all=1` for every app), then read the log.
 
@@ -251,6 +251,22 @@ One prefix for window keys on every machine: **Ctrl+Option+Cmd** on the Macs, **
 * **Not taken:** Cmd+Ctrl+arrows stay Ghostty's split resize on the Mac. On Omarchy, Ctrl+Alt+Super+Shift+arrows replaces Ghostty's 100 px split resize (Super+Ctrl+Shift+arrows and the leader's Alt+arrows remain). macOS's Invert Colors shortcut (Ctrl+Option+Cmd+8) would take desktop 8: the apply warns if it is on.
 * **Where:** Mac, `~/.hammerspoon/window_keys.lua` (chezmoi; needs Hammerspoon, see "Lost and Minimized Windows"); Omarchy, the private guide `~/guides/omarchy/window-keys` (`setup-guides apply`).
 * **Near miss:** tmux and Herdr use Ctrl+Alt+arrows (panes, no prefix); add Super/Cmd and you are moving windows.
+
+### Captures (macOS and Omarchy)
+Capture keys on the Caps layer (hold Caps Lock; the Ctrl+Option+Cmd prefix on the Mac and Ctrl+Alt+Super on Omarchy work too, except V on the Mac).
+
+| Caps+key | Does | Omarchy | Mac (CleanShot X) | Mac without CleanShot |
+| :--- | :--- | :--- | :--- | :--- |
+| C | Screenshot of an area | `omarchy-capture-screenshot` (Omarchy's own) | Capture Area | `screencapture -i -c` (to the clipboard) |
+| Shift+C | Screenshot of the full screen | `omarchy-capture-screenshot --capture-fullscreen` | Capture Fullscreen | `screencapture -c` |
+| X | Text from the screen (OCR) | `omarchy-capture-text` | Capture Text | an alert: needs CleanShot X |
+| V | Record the screen | Omarchy's screen recording toggle | CleanShot's own Record Screen shortcut | an alert: use Cmd+Shift+5 |
+| M | Capture menu | Omarchy's capture menu | All-in-One | the Screenshot app |
+| P | Colour picker | `hyprpicker` | macOS colour panel, the pick copied as `#RRGGBB` | same |
+
+* **Existing keys stay:** Print, Alt+Print, Super+Print, Super+Ctrl+Print and Super+Ctrl+C on Omarchy; Cmd+Shift+3/4/5 on the Mac.
+* **CleanShot's Record Screen shortcut must be Ctrl+Option+Cmd+V** (Settings → Shortcuts), because Caps+V presses it; the apply's to-do says when it is not.
+* **Where:** Mac, `~/.hammerspoon/capture_keys.lua` (chezmoi; CleanShot is looked for at each press); Omarchy, the private guide `~/guides/omarchy/desktop-keys` (`setup-guides apply`).
 
 ### Option as Alt in the Mac Terminals
 A Mac terminal sends `Alt` keys (`Esc` plus the key) only when Option is set to act as Meta; otherwise Option types special characters (`ƒ`, `©`, `ü`). chezmoi sets **left Option = Alt, right Option = special characters** (macOS only):
