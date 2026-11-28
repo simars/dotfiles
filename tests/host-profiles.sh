@@ -1601,6 +1601,48 @@ EOF_LUA
         "/usr/sbin/screencapture -i -c | alert Screen recording: use Cmd+Shift+5 (CleanShot X not installed) | alert Text from screen needs CleanShot X" "$(cap_run run-plain)"
     check "capture keys: P shows the colour panel and copies the pick as #RRGGBB" "panel | clip #FF8000" "$(cap_run run-color)"
 fi
+# Dictation keys (hold Right Option, Caps+Space): every Mac, no Linux host; loaded after the capture keys in a pcall.
+for host in darwin intel; do
+    check "$host manages the dictation keys" yes "$(manages "$host" .hammerspoon/dictation.lua)"
+done
+for host in omarchy arch ubuntu debian; do
+    check "$host has no dictation keys" no "$(manages "$host" .hammerspoon/dictation.lua)"
+done
+check "init.lua loads dictation right after capture_keys, inside a pcall that alerts" \
+    'local capturesOk, capturesErr = pcall(function() require("capture_keys").start() end)|if not capturesOk then hs.alert.show("capture_keys failed: " .. tostring(capturesErr)) end|local dictationOk, dictationErr = pcall(function() require("dictation").start() end)|if not dictationOk then hs.alert.show("dictation failed: " .. tostring(dictationErr)) end' \
+    "$(grep -A4 -F 'local capturesOk' dot_hammerspoon/init.lua | grep -v '^$' | paste -sd'|' -)"
+if [[ -n "$luac_bin" ]]; then
+    check "dictation keys compile" ok "$("$luac_bin" -p dot_hammerspoon/dictation.lua 2>&1 && echo ok)"
+fi
+if [[ -n "$lua_bin" ]]; then
+    # M.rightOption(kind, now): each step is "kind@seconds"; the result lists each step's action or -.
+    rightopt() { "$lua_bin" - "$@" << 'EOF_LUA'
+hs = {}
+local M = dofile("dot_hammerspoon/dictation.lua")
+local out = {}
+for i = 1, #arg do
+  local kind, at = arg[i]:match("^(%a+)@(.+)$")
+  out[#out + 1] = M.rightOption(kind, tonumber(at)) or "-"
+end
+io.write(table.concat(out, " "))
+EOF_LUA
+    }
+    check "right option: a brief tap does nothing" "- - -" "$(rightopt down@0 tick@0.1 up@0.2)"
+    check "right option: held 0.3 s starts, release stops" "- start stop" "$(rightopt down@0 tick@0.35 up@1)"
+    check "right option: a key before 0.3 s disarms, nothing records" "- - - -" "$(rightopt down@0 key@0.1 tick@0.5 up@0.6)"
+    check "right option: start happens once" "- start - stop" "$(rightopt down@0 tick@0.35 tick@0.5 up@0.6)"
+    cmds() { "$lua_bin" - "$@" << 'EOF_LUA'
+hs = {}
+local M = dofile("dot_hammerspoon/dictation.lua")
+io.write(table.concat(M.commands(arg[1], arg[2], arg[3] == "true"), " "))
+EOF_LUA
+    }
+    check "dictation commands: superwhisper CLI" "$HOME/.local/bin/superwhisper record|$HOME/.local/bin/superwhisper start|$HOME/.local/bin/superwhisper stop" \
+        "$(cmds superwhisper toggle true)|$(cmds superwhisper start true)|$(cmds superwhisper stop true)"
+    check "dictation commands: superwhisper without CLI uses the URL" "/usr/bin/open -g superwhisper://record|/usr/bin/open -g superwhisper://record|/usr/bin/open -g superwhisper://record" \
+        "$(cmds superwhisper toggle false)|$(cmds superwhisper start false)|$(cmds superwhisper stop false)"
+    check "dictation commands: apple is the menu action" "menu|menu|menu" "$(cmds apple toggle false)|$(cmds apple start true)|$(cmds apple stop false)"
+fi
 # CleanShot X's Record Screen shortcut must be Ctrl+Option+Cmd+V (so Caps+V reaches it): check_cleanshot reads the
 # app's defaults with a stub `defaults` (read: domain exists; export: plist with the shortcut data wrapped over lines).
 render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_cleanshot() {/,/^}/p' > "$work/cs.sh"

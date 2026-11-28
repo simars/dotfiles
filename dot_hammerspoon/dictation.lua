@@ -1,0 +1,145 @@
+-- Dictation keys (cheatsheet: "Dictation (macOS and Omarchy)"): hold Right Option alone for 0.3 s to dictate (release
+-- stops), Caps+Space toggles. Right Option plus any key within 0.3 s types as usual: the event tap never consumes
+-- events. The backend is Superwhisper or Apple's dictation, read at each press from ~/.local/state/dictation/backend
+-- (`apple` or `superwhisper`; missing means Superwhisper when it is installed, else Apple), switched by
+-- ~/.local/bin/dictation-switch, which opens hammerspoon://dictation-changed so the menu bar item refreshes.
+-- Caps+Space is added to window_keys's Caps layer with its addKey.
+
+local M = {}
+
+local HOME = os.getenv("HOME") or ""
+local STATE = HOME .. "/.local/state/dictation/backend"
+local CLI = HOME .. "/.local/bin/superwhisper"
+local APP = "/Applications/superwhisper.app"
+local HOLD = 0.3
+local RIGHT_OPTION = 61
+
+-- Right Option hold state. kind: "down", "up", "key" (another key pressed while held), "tick" (timer check).
+-- Returns "start", "stop" or nil.
+local armedAt, started = nil, false
+function M.rightOption(kind, now)
+  if kind == "down" then
+    armedAt, started = now, false
+  elseif kind == "tick" then
+    if armedAt and not started and now - armedAt >= HOLD then
+      started = true
+      return "start"
+    end
+  elseif kind == "key" then
+    if armedAt and not started then armedAt = nil end
+  elseif kind == "up" then
+    local wasStarted = started
+    armedAt, started = nil, false
+    if wasStarted then return "stop" end
+  end
+  return nil
+end
+
+-- argv lists for op = toggle|start|stop; Apple's is the single entry "menu" (see M.appleDictation).
+function M.commands(backend, op, hasCli)
+  if backend == "apple" then return { "menu" } end
+  if hasCli then
+    return { HOME .. "/.local/bin/superwhisper", op == "toggle" and "record" or op }
+  end
+  return { "/usr/bin/open", "-g", "superwhisper://record" }
+end
+
+local function fileExists(path)
+  local f = io.open(path, "r")
+  if f then f:close() return true end
+  return false
+end
+
+function M.backend()
+  local f = io.open(STATE, "r")
+  if f then
+    local v = (f:read("*l") or ""):gsub("%s+", "")
+    f:close()
+    if v == "apple" or v == "superwhisper" then return v end
+  end
+  return fileExists(APP .. "/Contents/Info.plist") and "superwhisper" or "apple"
+end
+
+local APPLE_START = { "Edit", "Start Dictation…" }
+local APPLE_STOP = { "Edit", "Stop Dictation" }
+
+function M.appleDictation(op)
+  local app = hs.application.frontmostApplication()
+  local ok = false
+  if app then
+    if op == "toggle" then
+      op = app:findMenuItem(APPLE_STOP) and "stop" or "start"
+    end
+    ok = app:selectMenuItem(op == "stop" and APPLE_STOP or APPLE_START)
+  end
+  if not ok then hs.alert.show("Apple dictation: press Control twice") end
+end
+
+function M.run(op)
+  local backend = M.backend()
+  if backend == "apple" then return M.appleDictation(op) end
+  local hasCli = fileExists(CLI)
+  if not hasCli and not fileExists(APP .. "/Contents/Info.plist") then
+    hs.alert.show("Superwhisper is not installed")
+    return
+  end
+  local argv = M.commands(backend, op, hasCli)
+  local path = table.remove(argv, 1)
+  hs.task.new(path, nil, argv):start()
+end
+
+local function refreshMenu()
+  if not M.menubar then return end
+  local current = M.backend()
+  M.menubar:setTitle(current == "apple" and "🎙 Apple" or "🎙 SW")
+  local items = {}
+  for _, b in ipairs({ { "superwhisper", "Superwhisper" }, { "apple", "Apple dictation" } }) do
+    items[#items + 1] = {
+      title = b[2],
+      checked = (current == b[1]),
+      fn = function()
+        hs.task.new(HOME .. "/.local/bin/dictation-switch", nil, { b[1] }):start()
+      end,
+    }
+  end
+  M.menubar:setMenu(items)
+end
+
+function M.start()
+  M.menubar = hs.menubar.new()
+  refreshMenu()
+  M.urlEvent = hs.urlevent.bind("dictation-changed", refreshMenu)
+
+  local ok, err = require("window_keys").addKey("space", false, function() M.run("toggle") end)
+  if not ok then hs.alert.show("dictation key space: " .. tostring(err)) end
+
+  -- Never consumes events: typing, accents and shortcuts pass through unchanged.
+  local types = hs.eventtap.event.types
+  M.timer = nil
+  local function tick()
+    if M.rightOption("tick", hs.timer.secondsSinceEpoch()) == "start" then M.run("start") end
+    if M.timer and not M.armed() then M.timer:stop() end
+  end
+  M.timer = hs.timer.new(0.05, tick)
+  M.tap = hs.eventtap.new({ types.flagsChanged, types.keyDown }, function(event)
+    local now = hs.timer.secondsSinceEpoch()
+    if event:getType() == types.flagsChanged then
+      if event:getKeyCode() == RIGHT_OPTION then
+        if event:getFlags().alt then
+          M.rightOption("down", now)
+          M.timer:start()
+        else
+          if M.rightOption("up", now) == "stop" then M.run("stop") end
+          M.timer:stop()
+        end
+      end
+    else
+      M.rightOption("key", now)
+    end
+    return false
+  end):start()
+end
+
+function M.armed() return armedAt ~= nil end
+
+return M
