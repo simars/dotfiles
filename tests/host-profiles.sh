@@ -1634,17 +1634,20 @@ EOF_LUA
     toggles() { "$lua_bin" - << 'EOF_LUA'
 hs = {}
 local M = dofile("dot_hammerspoon/dictation.lua")
--- Left Option held throughout (alt flag stays set): only Right Option's own events count.
-local down, out = false, {}
-for i = 1, 2 do
-  local kind
-  kind, down = M.rightToggle(down)
-  out[#out + 1] = kind
-end
+-- Left Option held throughout (alt stays set). Each step: isDown, alt, raw flags.
+local out = {}
+local function step(isDown, alt, raw) local kind, st = M.rightEvent(isDown, alt, raw) out[#out + 1] = kind .. "/" .. tostring(st) end
+step(false, true, nil)   -- toggle: Right down
+step(true, true, nil)    -- toggle: Right up
+step(false, false, nil)  -- stale state, alt unset: up
+step(true, false, nil)   -- alt unset: up
+step(false, true, 0x40)  -- raw flag: down
+step(true, true, 0)      -- raw flag clear (Left still held): up
+step(true, true, 0x40)   -- raw flag wins over a stale state
 io.write(table.concat(out, " "))
 EOF_LUA
     }
-    check "right option: with Left Option held, Right's press arms and its release stops" "down up" "$(toggles)"
+    check "right option: Left held, missed events and alt unset all self-correct" "down/true up/false up/false up/false down/true up/false down/true" "$(toggles)"
     cmds() { "$lua_bin" - "$@" << 'EOF_LUA'
 hs = {}
 local M = dofile("dot_hammerspoon/dictation.lua")

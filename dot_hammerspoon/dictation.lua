@@ -35,12 +35,17 @@ function M.rightOption(kind, now)
   return nil
 end
 
--- Each keyCode-61 flagsChanged event toggles Right Option (the alt flag is also set by Left Option, so it cannot
--- tell which key moved). Returns the kind for rightOption and the new state.
+-- Is Right Option down after a keyCode-61 flagsChanged event? The alt flag is also set by Left Option, so prefer the
+-- device flag NX_DEVICERALTKEYMASK (0x40) from the raw event flags (raw, nil when unavailable). Without it: alt unset
+-- means Right is up; otherwise the event toggles the state. Self-correcting. Returns the kind for rightOption and the
+-- new state.
 local rightDown = false
-function M.rightToggle(isDown)
-  if isDown then return "up", false end
-  return "down", true
+function M.rightEvent(isDown, alt, raw)
+  local down
+  if raw then down = (raw & 0x40) ~= 0
+  elseif not alt then down = false
+  else down = not isDown end
+  return down and "down" or "up", down
 end
 
 -- argv lists for op = toggle|start|stop; Apple's is the single entry "menu" (see M.appleDictation).
@@ -134,7 +139,8 @@ function M.start()
     if event:getType() == types.flagsChanged then
       if event:getKeyCode() == RIGHT_OPTION then
         local kind
-        kind, rightDown = M.rightToggle(rightDown)
+        local okRaw, raw = pcall(function() return event:getRawEventProperty(hs.eventtap.event.properties.CGEventFlags) end)
+        kind, rightDown = M.rightEvent(rightDown, event:getFlags().alt, okRaw and tonumber(raw) or nil)
         if kind == "down" then
           M.rightOption("down", now)
           M.timer:start()
