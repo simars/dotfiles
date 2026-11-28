@@ -20,8 +20,9 @@
 # Its own extras, for what the main account gets from its claude.ai login (connectors, the organisation's plugins),
 # which a token cannot bring: ~/.config/claude-a/settings.json, passed as --settings= (plugins enabled for claude-a
 # only, on top of the shared settings) and ~/.config/claude-a/mcp.json, passed as --mcp-config= (servers for claude-a
-# only). A plugin must be installed (shared ~/.claude/plugins) to load; sign in to each server in /mcp, as yourself:
-# claude stores MCP sign-ins per config directory, so the main config's stay untouched.
+# only). Which ones is a personal choice, so this repository only reads them: ~/ai-tooling links them there and
+# installs the plugins they enable (shared ~/.claude/plugins; a plugin must be installed to load). Sign in to each
+# server in /mcp, as yourself: claude stores MCP sign-ins per config directory, so the main config's stay untouched.
 #
 # Sign-in, either:
 #   - its own login, stored for ~/.claude-a only (`CLAUDE_CONFIG_DIR=~/.claude-a claude auth login`, in a browser
@@ -94,7 +95,7 @@ sync_config() {
 
   stamp="$(date +%Y%m%d%H%M%S)"
   for entry in "$main_dir"/* "$main_dir"/.[!.]*; do
-    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    [ -e "$entry" ] || continue # a link in the main config to nothing: none here either (or each sync relinks it)
     name="${entry##*/}"
     kept "$name" && continue
     link="$alt_dir/$name"

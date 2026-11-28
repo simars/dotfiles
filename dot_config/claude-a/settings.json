@@ -1,7 +1,0 @@
-{
-  "enabledPlugins": {
-    "atlassian@claude-plugins-official": true,
-    "slack@claude-plugins-official": true,
-    "1password@anthropic-plugin-directory": true
-  }
-}

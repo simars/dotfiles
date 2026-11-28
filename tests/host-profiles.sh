@@ -1218,7 +1218,8 @@ check "claude-a merges .claude.json: main settings, its own account keys, projec
     "$(jq -cS . "$ca/sync/alt/.claude.json")"
 check "claude-a keeps its own entry aside before linking" "agents yes" \
     "$(ls "$ca/sync/alt/.pre-link" | sed 's/\..*//') $([[ -L "$ca/sync/alt/agents" && ! -e "$ca/sync/alt/plugins" ]] && echo yes)"
-check "claude-a --sync with nothing new only reads" "jq" \
+ln -s "$ca/nowhere" "$ca/sync/main/dangling"
+check "claude-a --sync with nothing new only reads, and skips a link to nothing" "jq" \
     "$(claude_a_run "$ca/sync" -- --sync 2>&1 | awk '{printf "%s%s", sep, $2; sep=" "}')"
 claude_a_main "$ca/dry"
 check "claude-a --sync --dry-run prints and changes nothing" "mkdir ln ln ln ln printf echo jq mv jq absent" \
