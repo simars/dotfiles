@@ -15,7 +15,13 @@
 #   - copied at every start: ~/.claude.json without the keys about the signed-in account (oauthAccount, cached
 #     usage, org and model data; $acct), so MCP servers, preferences and project trust follow. The alternate account
 #     keeps its own values for those keys, and project entries are merged, so a folder trusted in either stays
-#     trusted here.
+#     trusted here. MCP servers it adds itself (`claude-a mcp add`) stay; one removed from the main config goes.
+#
+# Its own extras, for what the main account gets from its claude.ai login (connectors, the organisation's plugins),
+# which a token cannot bring: ~/.config/claude-a/settings.json, passed as --settings= (plugins enabled for claude-a
+# only, on top of the shared settings) and ~/.config/claude-a/mcp.json, passed as --mcp-config= (servers for claude-a
+# only). A plugin must be installed (shared ~/.claude/plugins) to load; sign in to each server in /mcp, as yourself:
+# claude stores MCP sign-ins per config directory, so the main config's stay untouched.
 #
 # Sign-in, either:
 #   - its own login, stored for ~/.claude-a only (`CLAUDE_CONFIG_DIR=~/.claude-a claude auth login`, in a browser
@@ -32,17 +38,24 @@ main_dir="${CLAUDE_A_MAIN_DIR:-$HOME/.claude}"
 main_json="${CLAUDE_A_MAIN_JSON:-$HOME/.claude.json}"
 alt_dir="${CLAUDE_A_CONFIG_DIR:-$HOME/.claude-a}"
 secrets="${CLAUDE_A_SECRETS_FILE:-$HOME/.config/ai-tooling/secrets.env}"
+extra_settings="${CLAUDE_A_SETTINGS:-$HOME/.config/claude-a/settings.json}"
+extra_mcp="${CLAUDE_A_MCP_CONFIG:-$HOME/.config/claude-a/mcp.json}"
 
 # Entries of the main config that stay per account or per process: shell patterns, separated by |.
-keep='.credentials.json|.claude.json|.claude.json.*|backups|cache|daemon|daemon[.-]*|jobs|state|session-env|sessions|shell-snapshots|telemetry|statsig|ide|debug|policy-limits.json*|remote-settings.json*|stats-cache.json|mcp-needs-auth-cache.json|.last-cleanup|*.lock|.pre-link|.sync.jq'
+keep='.credentials.json|.claude.json|.claude.json.*|backups|cache|daemon|daemon[.-]*|jobs|state|session-env|sessions|shell-snapshots|telemetry|statsig|ide|debug|policy-limits.json*|remote-settings.json*|stats-cache.json|mcp-needs-auth-cache.json|.last-cleanup|*.lock|.pre-link|.sync*'
 # Keys of ~/.claude.json about the signed-in account: a jq regex.
 acct='^(oauthAccount|userID|machineID|primaryApiKey|customApiKeyResponses|claudeCodeFirstTokenDate|claudeAi.*|cached.*|.*Cache|.*CacheSlots|.*CacheByPrincipal|org.*|.*Org|.*Org[A-Z].*|.*Usage.*|.*[Oo]verage.*|.*[Ss]ubscription.*|additionalModel.*|promoCredit.*|metricsStatus.*|mcpNeedsAuth.*|passes.*|grove.*|s1m.*)$'
 # Main file without account keys, plus the alternate account's own account keys; projects merged, main winning.
+# MCP servers: the main ones, plus its own, which are those not in the main file at the last sync ($p, the names
+# then; before a first record, the main file's names now).
 filter="def acct: test(\"$acct\");
 ((\$a[0] // {}) | if type == \"object\" then . else {} end) as \$alt
+| (\$p[0] // (.mcpServers // {} | keys)) as \$prev
 | with_entries(select(.key | acct | not))
 | . + (\$alt | with_entries(select(.key | acct)))
-| .projects = ((\$alt.projects // {}) * (.projects // {}))"
+| .projects = ((\$alt.projects // {}) * (.projects // {}))
+| .mcpServers = ((\$alt.mcpServers // {} | with_entries(select(.key as \$k | \$prev | index(\$k) | not)))
+    + (.mcpServers // {}))"
 
 dry=0 show=0
 say() { # say CMD...: print the command, shell-quoted (always with --sync, else to a terminal only)
@@ -75,6 +88,7 @@ kept() { # kept NAME: whether NAME matches a pattern in $keep
 
 sync_config() {
   local entry name link stamp current="$alt_dir/.claude.json" next="$alt_dir/.claude.json.sync"
+  local mcp_names="$alt_dir/.sync-mcp.json" names_from=/dev/null
   [ -d "$main_dir" ] || { echo "claude-a: no main config at $main_dir" >&2; return 1; }
   [ -d "$alt_dir" ] || run mkdir -p -m 700 "$alt_dir"
 
@@ -101,12 +115,18 @@ sync_config() {
     run_to "$alt_dir/.sync.jq" printf '%s\n' "$filter"
   fi
   [ -f "$current" ] || run_to "$current" echo '{}'
-  run_to "$next" jq --slurpfile a "$current" -f "$alt_dir/.sync.jq" "$main_json"
-  [ "$dry" = 1 ] && { run mv "$next" "$current"; return 0; }
-  if [ "$(jq -S . "$next")" = "$(jq -S . "$current")" ]; then
+  [ -f "$mcp_names" ] && names_from="$mcp_names"
+  run_to "$next" jq --slurpfile a "$current" --slurpfile p "$names_from" -f "$alt_dir/.sync.jq" "$main_json"
+  if [ "$dry" = 1 ]; then
+    run mv "$next" "$current"
+  elif [ "$(jq -S . "$next")" = "$(jq -S . "$current")" ]; then
     rm -f "$next"
   else
     run mv "$next" "$current"
+  fi
+  # The main file's MCP server names, for the next sync to tell its own servers from removed main ones.
+  if [ ! -f "$mcp_names" ] || [ "$(jq -c '[.mcpServers // {} | keys[]]' "$main_json")" != "$(cat "$mcp_names")" ]; then
+    run_to "$mcp_names" jq -c '[.mcpServers // {} | keys[]]' "$main_json"
   fi
 }
 
@@ -120,6 +140,12 @@ fi
 # A failed sync still starts claude: the alternate account is what is left when the main one is out of credits.
 sync_config || echo "claude-a: warning: sync from $main_dir failed; starting anyway" >&2
 
+# Its own extras: plugins and MCP servers for claude-a only (header). The `=` forms, because --mcp-config takes
+# several values and would swallow a subcommand such as `mcp list`.
+extra=()
+[ -f "$extra_settings" ] && extra+=("--settings=$extra_settings")
+[ -f "$extra_mcp" ] && extra+=("--mcp-config=$extra_mcp")
+
 # These outrank both its login and its token; with either set, requests would bill elsewhere.
 for var in ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY; do
   if [ -n "${!var:-}" ]; then
@@ -130,12 +156,12 @@ done
 if [ -f "$alt_dir/.claude.json" ] && jq -e '.oauthAccount.accountUuid // empty' "$alt_dir/.claude.json" > /dev/null 2>&1; then
   if [ -t 2 ]; then
     printf '→ CLAUDE_CONFIG_DIR=%q' "$alt_dir" >&2
-    printf ' %q' claude "$@" >&2
+    printf ' %q' claude ${extra[@]+"${extra[@]}"} "$@" >&2
     printf '  (its own login)\n' >&2
   fi
   unset CLAUDE_CODE_OAUTH_TOKEN
   export CLAUDE_CONFIG_DIR="$alt_dir"
-  exec claude "$@"
+  exec claude ${extra[@]+"${extra[@]}"} "$@"
 fi
 
 token="${CLAUDE_A_OAUTH_TOKEN:-}"
@@ -157,8 +183,8 @@ fi
 
 if [ -t 2 ]; then
   printf '→ CLAUDE_CONFIG_DIR=%q' "$alt_dir" >&2
-  printf ' %q' claude "$@" >&2
+  printf ' %q' claude ${extra[@]+"${extra[@]}"} "$@" >&2
   printf '  (CLAUDE_CODE_OAUTH_TOKEN = CLAUDE_A_OAUTH_TOKEN from %s)\n' "$from" >&2
 fi
 export CLAUDE_CONFIG_DIR="$alt_dir" CLAUDE_CODE_OAUTH_TOKEN="$token"
-exec claude "$@"
+exec claude ${extra[@]+"${extra[@]}"} "$@"

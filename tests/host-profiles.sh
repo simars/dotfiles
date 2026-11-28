@@ -1161,7 +1161,8 @@ claude_a_run() { # claude_a_run DIR VAR=VALUE... -- ARGS...: claude-a against th
     shift
     env -u CLAUDE_A_OAUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN \
         PATH="$ca/bin:$PATH" CLAUDE_A_SECRETS_FILE="$ca/secrets.env" CLAUDE_A_MAIN_DIR="$dir/main" \
-        CLAUDE_A_MAIN_JSON="$dir/main.json" CLAUDE_A_CONFIG_DIR="$dir/alt" "${vars[@]}" bash "$claude_a" "$@"
+        CLAUDE_A_MAIN_JSON="$dir/main.json" CLAUDE_A_CONFIG_DIR="$dir/alt" CLAUDE_A_SETTINGS="$ca/missing" \
+        CLAUDE_A_MCP_CONFIG="$ca/missing" "${vars[@]}" bash "$claude_a" "$@"
 }
 claude_a_main "$ca/run"
 check "claude-a runs claude in its own config with the secrets file's token and every argument" \
@@ -1173,6 +1174,15 @@ check "claude-a without a login or token fails before running claude" "1 claude-
     "$claude_a_rc ${claude_a_out%% Sign*}"
 check "claude-a warns when an API key outranks its token" "yes" \
     "$(claude_a_run "$ca/run" ANTHROPIC_API_KEY=k -- 2>&1 | grep -q 'warning: ANTHROPIC_API_KEY is set' && echo yes)"
+# Its own extras: plugins (--settings=) and MCP servers (--mcp-config=) for claude-a only, in the = form so a
+# subcommand after them stays a subcommand; each only when its file exists.
+echo '{}' > "$ca/extra-settings.json"
+echo '{}' > "$ca/extra-mcp.json"
+check "claude-a passes its own settings and MCP servers before the arguments" \
+    "cfg=alt token=tok-file args=--settings=$ca/extra-settings.json --mcp-config=$ca/extra-mcp.json mcp list other=unset" \
+    "$(claude_a_run "$ca/run" CLAUDE_A_SETTINGS="$ca/extra-settings.json" CLAUDE_A_MCP_CONFIG="$ca/extra-mcp.json" -- mcp list 2>&1)"
+check "claude-a passes only the extras that exist" "cfg=alt token=tok-file args=--mcp-config=$ca/extra-mcp.json -p hi other=unset" \
+    "$(claude_a_run "$ca/run" CLAUDE_A_MCP_CONFIG="$ca/extra-mcp.json" -- -p hi 2>&1)"
 claude_a_main "$ca/login"
 claude_a_run "$ca/login" -- --sync 2> /dev/null
 jq '.oauthAccount = {"accountUuid":"ALT"}' "$ca/login/alt/.claude.json" > "$ca/t"
@@ -1182,41 +1192,43 @@ check "claude-a uses its own login when it has one, never a token" "cfg=alt toke
 check "claude-a keeps its own login across syncs" '"ALT"' \
     "$(claude_a_run "$ca/login" -- --sync 2> /dev/null; jq -c .oauthAccount.accountUuid "$ca/login/alt/.claude.json")"
 check "claude-a links shared entries, never the per-account ones" \
-    ".claude.json .sync.jq plugins@ projects@ settings.json@ skills@" \
+    ".claude.json .sync-mcp.json .sync.jq plugins@ projects@ settings.json@ skills@" \
     "$(cd "$ca/run/alt" && for f in $(ls -A | LC_ALL=C sort); do [[ -L "$f" ]] && f="$f@"; printf '%s ' "$f"; done | sed 's/ $//')"
 check "claude-a copies ~/.claude.json without its account keys" \
     '{"mcpServers":{"m":{}},"projects":{"/p":{"hasTrustDialogAccepted":true}},"theme":"dark"}' "$(jq -cS . "$ca/run/alt/.claude.json")"
 check "claude-a keeps its .claude.json private" "600" \
     "$(stat -c %a "$ca/run/alt/.claude.json" 2> /dev/null || stat -f %Lp "$ca/run/alt/.claude.json")"
 
-# Later syncs: main changes follow, the alternate account's own account keys and projects stay, its own entry where
-# a link now belongs moves to .pre-link, a link to a removed entry goes, and a sync with nothing new only reads.
+# Later syncs: main changes follow, the alternate account's own account keys, projects and MCP servers stay, a
+# server removed from the main file goes, its own entry where a link now belongs moves to .pre-link, a link to a
+# removed entry goes, and a sync with nothing new only reads.
 claude_a_main "$ca/sync"
 claude_a_run "$ca/sync" -- --sync 2> /dev/null
-jq '.oauthAccount = {"accountUuid":"ALT"} | .projects["/q"] = {"hasTrustDialogAccepted":true}' "$ca/sync/alt/.claude.json" > "$ca/t"
+jq '.oauthAccount = {"accountUuid":"ALT"} | .projects["/q"] = {"hasTrustDialogAccepted":true} | .mcpServers.own = {}' \
+    "$ca/sync/alt/.claude.json" > "$ca/t"
 mv "$ca/t" "$ca/sync/alt/.claude.json"
-jq '.theme = "light"' "$ca/sync/main.json" > "$ca/t"
+jq '.theme = "light" | .mcpServers = {"n":{}}' "$ca/sync/main.json" > "$ca/t"
 mv "$ca/t" "$ca/sync/main.json"
 mkdir "$ca/sync/alt/agents" "$ca/sync/main/agents"
 rmdir "$ca/sync/main/plugins"
-check "claude-a --sync prints each command it runs" "mkdir mv ln rm jq mv" \
+check "claude-a --sync prints each command it runs" "mkdir mv ln rm jq mv jq" \
     "$(claude_a_run "$ca/sync" -- --sync 2>&1 | awk '{printf "%s%s", sep, $2; sep=" "}')"
-check "claude-a merges .claude.json: main settings, its own account keys and projects" \
-    '{"mcpServers":{"m":{}},"oauthAccount":{"accountUuid":"ALT"},"projects":{"/p":{"hasTrustDialogAccepted":true},"/q":{"hasTrustDialogAccepted":true}},"theme":"light"}' \
+check "claude-a merges .claude.json: main settings, its own account keys, projects and MCP servers" \
+    '{"mcpServers":{"n":{},"own":{}},"oauthAccount":{"accountUuid":"ALT"},"projects":{"/p":{"hasTrustDialogAccepted":true},"/q":{"hasTrustDialogAccepted":true}},"theme":"light"}' \
     "$(jq -cS . "$ca/sync/alt/.claude.json")"
 check "claude-a keeps its own entry aside before linking" "agents yes" \
     "$(ls "$ca/sync/alt/.pre-link" | sed 's/\..*//') $([[ -L "$ca/sync/alt/agents" && ! -e "$ca/sync/alt/plugins" ]] && echo yes)"
 check "claude-a --sync with nothing new only reads" "jq" \
     "$(claude_a_run "$ca/sync" -- --sync 2>&1 | awk '{printf "%s%s", sep, $2; sep=" "}')"
 claude_a_main "$ca/dry"
-check "claude-a --sync --dry-run prints and changes nothing" "mkdir ln ln ln ln printf echo jq mv absent" \
+check "claude-a --sync --dry-run prints and changes nothing" "mkdir ln ln ln ln printf echo jq mv jq absent" \
     "$(claude_a_run "$ca/dry" -- --sync --dry-run 2>&1 | awk '{printf "%s ", $2}')$([[ -e "$ca/dry/alt" ]] || echo absent)"
 
-tty_check "claude-a echoes its commands, never the token" "→ jq --slurpfile a $ca/run/alt/.claude.json -f $ca/run/alt/.sync.jq $ca/run/main.json > $ca/run/alt/.claude.json.sync
+tty_check "claude-a echoes its commands, never the token" "→ jq --slurpfile a $ca/run/alt/.claude.json --slurpfile p $ca/run/alt/.sync-mcp.json -f $ca/run/alt/.sync.jq $ca/run/main.json > $ca/run/alt/.claude.json.sync
 → CLAUDE_CONFIG_DIR=$ca/run/alt claude --resume  (CLAUDE_CODE_OAUTH_TOKEN = CLAUDE_A_OAUTH_TOKEN from $ca/secrets.env)
 cfg=alt token=tok-file args=--resume other=unset" "$work" env -u CLAUDE_A_OAUTH_TOKEN PATH="$ca/bin:$PATH" \
     CLAUDE_A_SECRETS_FILE="$ca/secrets.env" CLAUDE_A_MAIN_DIR="$ca/run/main" CLAUDE_A_MAIN_JSON="$ca/run/main.json" \
-    CLAUDE_A_CONFIG_DIR="$ca/run/alt" bash "$claude_a" --resume
+    CLAUDE_A_CONFIG_DIR="$ca/run/alt" CLAUDE_A_SETTINGS="$ca/missing" CLAUDE_A_MCP_CONFIG="$ca/missing" bash "$claude_a" --resume
 
 # with-op prints the command it runs, to a terminal only (the two checks above capture stderr and see nothing).
 mkdir -p "$work/no-secrets"
