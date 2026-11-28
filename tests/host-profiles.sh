@@ -1587,7 +1587,11 @@ if mode == "start" then
 end
 if mode == "run-color" then
   M.run("p")
-  colorCb({ red = 1, green = 0.5, blue = 0 })
+  colorCb({ red = 1, green = 0.5, blue = 0 }, false)  -- still choosing: nothing copied
+  colorCb({ red = 1, green = 0.5, blue = 0 }, true)
+elseif mode == "run-color-bad" then
+  M.run("p")
+  colorCb({ white = 1 }, true)
 else
   M.run("c") M.run("v") M.run("x")
 end
@@ -1600,6 +1604,7 @@ EOF_LUA
     check "capture keys run without CleanShot: screencapture by task, alerts for V and X" \
         "/usr/sbin/screencapture -i -c | alert Screen recording: use Cmd+Shift+5 (CleanShot X not installed) | alert Text from screen needs CleanShot X" "$(cap_run run-plain)"
     check "capture keys: P shows the colour panel and copies the pick as #RRGGBB" "panel | clip #FF8000" "$(cap_run run-color)"
+    check "capture keys: a colour that is not RGB alerts and copies nothing" "panel | alert Colour not in RGB" "$(cap_run run-color-bad)"
 fi
 # Dictation keys (hold Right Option, Caps+Space): every Mac, no Linux host; loaded after the capture keys in a pcall.
 for host in darwin intel; do
@@ -1656,6 +1661,20 @@ EOF_LUA
     check "right option: a brief tap does nothing" "- - -" "$(rightopt down@0 tick@0.1 up@0.2)"
     check "right option: held 0.3 s starts, release stops" "- start stop" "$(rightopt down@0 tick@0.35 up@1)"
     check "right option: a key before 0.3 s disarms, nothing records" "- - - -" "$(rightopt down@0 key@0.1 tick@0.5 up@0.6)"
+    check "right option: a non-Right-Option modifier or a click while armed counts as a key" "- - - -" "$(rightopt down@0 key@0.1 tick@0.5 up@0.6)"
+    mayarm() { "$lua_bin" - "$@" << 'EOF_LUA'
+hs = {}
+local M = dofile("dot_hammerspoon/dictation.lua")
+local out = {}
+for i = 1, #arg do
+  local f = {}
+  for name in arg[i]:gmatch("[^+]+") do f[name] = true end
+  out[#out + 1] = tostring(M.mayArm(f))
+end
+io.write(table.concat(out, " "))
+EOF_LUA
+    }
+    check "right option arms alone or with Left Option, not with ctrl, cmd, shift or fn held" "true true false false false false" "$(mayarm none alt ctrl cmd shift fn)"
     check "right option: start happens once" "- start - stop" "$(rightopt down@0 tick@0.35 tick@0.5 up@0.6)"
     toggles() { "$lua_bin" - << 'EOF_LUA'
 hs = {}
@@ -1960,7 +1979,10 @@ EOF_LUA
     check "next key: past the deadline it disarms and typing passes" "arm -/p" "$(caps_next arm@0 down:c@3.5)"
     check "next key: O's own auto-repeat does not pick O" "-/c extra o/c arm -/c next c/c" "$(caps_next down:f18@0 down:o@0.5 arm down:o:repeat down:c)"
     check "next key: the pick's repeats and release are swallowed" "arm next c/c -/c -/c -/p" "$(caps_next arm down:c down:c:repeat up:c down:a)"
-    check "caps: F is fill" "-/c fill/c" "$(caps down:f18 down:f)"
+    check "caps: F is fill" "-/c fill/c" "$(caps down:f18@0 down:f@0.5)"
+    check "caps: rolling fast Caps then F is a Caps tap and types F" "-/c toggle-caps/p" "$(caps down:f18@0 down:f@0.1)"
+    check "next key: an auto-repeat while armed is not the pick" "-/c extra o/c arm -/c" "$(caps_next down:f18@0 down:o@0.5 arm down:o:repeat)"
+    check "next key: a repeat of another key is not the pick either" "arm -/p" "$(caps_next arm@0 down:c:repeat@0.1)"
     rearm() { "$lua_bin" - "$work/wk.lua" << 'EOF_LUA'
 local out = {}
 hs = { timer = { secondsSinceEpoch = function() return 0 end, doAfter = function() return { stop = function() end } end },
@@ -2566,6 +2588,8 @@ for script in script.sh script-darwin.sh; do
 done
 res="$(dv_run "$ok_body" yes)"
 check "dictation vocab: prints the command it runs" 1 "$(printf '%s\n' "$res" | grep -c '+ .*vocab.sh pull < /dev/null')"
+res="$(dv_run 'echo "  only here: foo"; echo "run capture"' yes)"
+check "dictation vocab: 'only here:' in the pull output adds one capture to-do" "0 1 1" "${res%%|*} $(dv_todo | wc -l | tr -d ' ') $(dv_todo | grep -c 'vocab.sh capture')"
 res="$(dv_run 'echo boom; exit 1' yes)"
 check "dictation vocab: a failing pull exits 0 and shows its output" "0 1" "${res%%|*} $(printf '%s\n' "$res" | grep -c 'boom')"
 check "dictation vocab: a failing pull adds one to-do" "1 1" "$(dv_todo | wc -l | tr -d ' ') $(dv_todo | grep -c 'vocab.sh pull')"
@@ -2616,6 +2640,11 @@ check "herdr app keys: same version, keys.json present: quiet" "" "$(ha_run 0.1.
 check "herdr app keys: a new version gives one todo and is recorded" "1 0.1.17" \
     "$(ha_run 0.1.17 | grep -c 'Herdr app is now 0.1.17') $(cat "$ha/home/.local/state/chezmoi/herdr-app-keys-version")"
 check "herdr app keys: and none on the next apply" "" "$(ha_run 0.1.17)"
+rm -rf "$ha/home/.local"
+check "herdr app keys: prints the real mktemp, printf and mv lines" "1 1 1" \
+    "$(HA_VERSION=0.1.18 HOME="$ha/home" HERDR_APP_BUNDLE="$ha/nobundle/Herdr.app" PATH="$ha/bin:$PATH" bash -c 'note() { :; }; todo() { :; }; source "$0"; check_herdr_app_keys' "$work/hak.sh" 2>&1 | grep -c '^[$] tmp=.*herdr-app-keys-version.XXXXXX') $(HA_VERSION=0.1.19 HOME="$ha/home" HERDR_APP_BUNDLE="$ha/nobundle/Herdr.app" PATH="$ha/bin:$PATH" bash -c 'note() { :; }; todo() { :; }; source "$0"; check_herdr_app_keys' "$work/hak.sh" 2>&1 | grep -c '^[$] printf ') $(HA_VERSION=0.1.20 HOME="$ha/home" HERDR_APP_BUNDLE="$ha/nobundle/Herdr.app" PATH="$ha/bin:$PATH" bash -c 'note() { :; }; todo() { :; }; source "$0"; check_herdr_app_keys' "$work/hak.sh" 2>&1 | grep -c '^[$] mv ')"
+check "herdr app keys: --version runs under timeout or gtimeout when present" "1" \
+    "$(grep -c 'limit="timeout 10"' "$work/hak.sh")"
 rm -rf "$ha/home/.local"
 check "herdr app keys: first ever run with keys.json present is silent" "" "$(ha_run 0.1.16)"
 mkdir -p "$ha/app/Herdr.app"
