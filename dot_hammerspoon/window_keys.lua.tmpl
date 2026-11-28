@@ -7,6 +7,7 @@
 --   Ctrl+Option+Cmd + U               the window rescue (as Cmd+Ctrl+U)
 -- Holding Caps Lock does the same as holding Ctrl+Option+Cmd; a tap of Caps Lock still toggles capitals. macOS hands
 -- Caps Lock over as F18 (hidutil, .chezmoidata/macos.toml caps_lock_remap), which M.capsKey turns into these actions.
+-- Other modules add keys to the Caps layer (and the prefix) with M.addKey, e.g. the screenshot keys.
 -- On Omarchy the same prefix is Ctrl+Alt+Super (private guide ~/guides/omarchy/window-keys). Keys act only when
 -- pressed: nothing re-tiles by itself, so Swish's gestures keep working as before.
 --
@@ -276,6 +277,7 @@ end
 --   no F18 or layer event for 3 s                    the hold is stale (a missed release): keys pass again
 local LAYER = { left = "left", right = "right", up = "up", down = "down" }
 local ROLL, STALE = 0.2, 3
+M.extra = {} -- keys other modules added with M.addKey: "c" or "shift+c" -> function
 local caps = { held = false, used = false, since = 0, last = 0, swallowed = {} }
 function M.capsKey(kind, key, shift, isRepeat, now)
   now = now or 0
@@ -302,7 +304,10 @@ function M.capsKey(kind, key, shift, isRepeat, now)
   elseif key == "l" then action = "tile"
   elseif key == "u" then action = "rescue"
   end
-  if not action and not caps.used and now - caps.since < ROLL then
+  local id = (shift and "shift+" or "") .. key
+  local extra = not action and M.extra[id]
+  if extra then action = "extra " .. id end
+  if (not action or extra) and not caps.used and now - caps.since < ROLL then
     caps.held = false
     return "toggle-caps", false
   end
@@ -310,6 +315,31 @@ function M.capsKey(kind, key, shift, isRepeat, now)
   caps.swallowed[key] = true
   if action and isRepeat and not LAYER[key] then action = nil end
   return action, true
+end
+
+-- Keys window_keys owns; M.addKey refuses them.
+local function ownKey(key) return LAYER[key] ~= nil or key:match("^[1-9]$") ~= nil or key == "l" or key == "u" end
+
+-- Add a key to the Caps layer and the prefix: key a hs.keycodes name, shift a boolean, fn called with no arguments.
+-- Again for the same key and shift replaces fn. opts.hotkey == false: Caps layer only (the prefix key belongs to
+-- another app).
+function M.addKey(key, shift, fn, opts)
+  if ownKey(key) then error("window_keys: " .. key .. " is already a window key", 2) end
+  local id = (shift and "shift+" or "") .. key
+  local fresh = M.extra[id] == nil
+  M.extra[id] = fn
+  if fresh and not (opts and opts.hotkey == false) then
+    M.hotkeys = M.hotkeys or {}
+    M.hotkeys[#M.hotkeys + 1] = hs.hotkey.bind(shift and PREFIX_SHIFT or PREFIX, key, function() M.extra[id]() end)
+  end
+end
+
+-- Press Ctrl+Option+Cmd+key, tagged so the Caps layer lets it through.
+function M.postPrefixKey(key)
+  local event = hs.eventtap.event
+  local code = hs.keycodes.map[key]
+  event.newKeyEvent(PREFIX, code, true):setProperty(event.properties.eventSourceUserData, OWN_EVENT):post()
+  event.newKeyEvent(PREFIX, code, false):setProperty(event.properties.eventSourceUserData, OWN_EVENT):post()
 end
 function M.capsReset() caps.held, caps.swallowed = false, {} end
 
@@ -322,6 +352,9 @@ local function runCapsAction(action)
   elseif verb == "send" then M.send(tonumber(arg))
   elseif verb == "tile" then tile()
   elseif verb == "rescue" then require("window_rescue").rescue(false)
+  elseif verb == "extra" then
+    local ok, err = pcall(M.extra[arg])
+    if not ok then hs.alert.show("Caps key " .. arg .. ": " .. tostring(err)) end
   end
 end
 
@@ -362,7 +395,7 @@ local function startCapsLayer()
 end
 
 function M.start()
-  M.hotkeys = {}
+  M.hotkeys = M.hotkeys or {}
   local function bind(mods, key, fn) M.hotkeys[#M.hotkeys + 1] = hs.hotkey.bind(mods, key, fn) end
   for dir in pairs(DIRS) do
     bind(PREFIX, dir, function() focusDir(dir) end)

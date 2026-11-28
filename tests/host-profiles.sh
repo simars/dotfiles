@@ -1582,6 +1582,21 @@ end
 io.write(table.concat(out, " "))
 EOF_LUA
     }
+    caps_extra() { "$lua_bin" - "$work/wk.lua" "$@" << 'EOF_LUA'
+hs = {}
+local M = dofile(arg[1])
+M.extra = { c = true, ["shift+c"] = true }
+local out, t = {}, 0
+for i = 2, #arg do
+  local step, at = arg[i]:match("^([^@]+)@?(.*)$")
+  t = at ~= "" and tonumber(at) or t + 0.05
+  local kind, key, a, b = step:match("^(%a+):([^:]+):?(%a*):?(%a*)$")
+  local action, consume = M.capsKey(kind, key, a == "shift" or b == "shift", a == "repeat" or b == "repeat", t)
+  out[#out + 1] = (action or "-") .. "/" .. (consume and "c" or "p")
+end
+io.write(table.concat(out, " "))
+EOF_LUA
+    }
     check "caps: a lone tap toggles capitals" "-/c toggle-caps/c" "$(caps down:f18 up:f18)"
     check "caps: auto-repeat while held still toggles once" "-/c -/c -/c toggle-caps/c" "$(caps down:f18 down:f18:repeat down:f18:repeat up:f18)"
     check "caps: held with a window key focuses and never toggles" "-/c focus left/c -/c -/c" "$(caps down:f18 down:left up:left up:f18)"
@@ -1598,6 +1613,11 @@ EOF_LUA
         "$(caps down:f18@0 down:n@0.1 up:f18@0.15 up:n@0.2)"
     check "caps: a letter while Caps is really held does nothing" "-/c -/c -/c" "$(caps down:f18@0 down:a@0.5 up:a@0.6)"
     check "caps: a layer stuck after a missed Caps release lets typing through after 3 s" "-/c -/p" "$(caps down:f18@0 down:a@5)"
+    check "caps: a registered key gives its extra action, Shift as its own key" "-/c extra c/c extra shift+c/c -/c" \
+        "$(caps_extra down:f18@0 down:c@0.5 down:c:shift up:f18)"
+    check "caps: an extra key's auto-repeat does not repeat it" "-/c extra c/c -/c" "$(caps_extra down:f18@0 down:c@0.5 down:c:repeat)"
+    check "caps: an unregistered letter is still swallowed" "-/c -/c" "$(caps_extra down:f18@0 down:q@0.5)"
+    check "caps: rolling fast onto a registered letter is still a Caps tap" "-/c toggle-caps/p" "$(caps_extra down:f18@0 down:c@0.1)"
     # Send and go to desktop under a stand-in Hammerspoon (tests/hammerspoon-stub.lua): key codes, never key names;
     # the mouse button always comes back up; nothing is clicked while keys are held or on a button.
     stub() { "$lua_bin" tests/hammerspoon-stub.lua "$work/wk.lua" "$1"; }
