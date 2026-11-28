@@ -1162,7 +1162,7 @@ claude_a_run() { # claude_a_run DIR VAR=VALUE... -- ARGS...: claude-a against th
     env -u CLAUDE_A_OAUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN \
         PATH="$ca/bin:$PATH" CLAUDE_A_SECRETS_FILE="$ca/secrets.env" CLAUDE_A_MAIN_DIR="$dir/main" \
         CLAUDE_A_MAIN_JSON="$dir/main.json" CLAUDE_A_CONFIG_DIR="$dir/alt" CLAUDE_A_SETTINGS="$ca/missing" \
-        CLAUDE_A_MCP_CONFIG="$ca/missing" "${vars[@]}" bash "$claude_a" "$@"
+        CLAUDE_A_MCP_CONFIG="$ca/missing" ${vars[@]+"${vars[@]}"} bash "$claude_a" "$@"
 }
 claude_a_main "$ca/run"
 check "claude-a runs claude in its own config with the secrets file's token and every argument" \
