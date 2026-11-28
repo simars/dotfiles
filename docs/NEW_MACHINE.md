@@ -58,8 +58,12 @@ and apps whose config just changed and need a reload. Follow it until it says no
    Hammerspoon on there, or add it with **+** from `/Applications` if it is not listed. chezmoi's config never asks
    for it (on macOS 27 asking showed the dialog on every config reload). It starts at login after that. The apply
    lists it while it is not running. Its own settings (Dock icon, console on top) can stay off.
-5. **CleanShot X, if this Mac has it:** in its Settings → Shortcuts set **Record Screen** to Ctrl+Option+Cmd+V, so
-   Caps+V records (cheatsheet: "Captures"). The apply lists it while the shortcut is not set.
+5. **Desktop apps, at the Mac itself:** run `~/install.sh`; its step 6 does what it can of the two items below and of step 6, and opens the right
+   page for the rest (over SSH it only installs the Superwhisper CLI and names what is left).
+   - **CleanShot X, if this Mac has it:** in its Settings → Shortcuts set **Record Screen** to Ctrl+Option+Cmd+V, so
+     Caps+V records (cheatsheet: "Captures"). The apply lists it while the shortcut is not set.
+   - **The Herdr app:** open it once so it writes `~/.config/herdr-app/keys.json`, then `chezmoi apply` that file
+     (chezmoi never creates it). The apply lists it while it is missing.
 6. **Dictation, if you use it:** (cheatsheet: "Dictation") open **Superwhisper** once (grant its permissions) and, in its
    own settings, clear its keyboard shortcuts: Hammerspoon starts it (hold Right Option, Caps+Space). Install its CLI,
    which Hammerspoon runs: `curl -fsSL https://superwhisper.com/install-cli.sh | SUPERWHISPER_BINDIR=$HOME/.local/bin bash`.
