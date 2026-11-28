@@ -1961,6 +1961,19 @@ EOF_LUA
     check "next key: O's own auto-repeat does not pick O" "-/c extra o/c arm -/c next c/c" "$(caps_next down:f18@0 down:o@0.5 arm down:o:repeat down:c)"
     check "next key: the pick's repeats and release are swallowed" "arm next c/c -/c -/c -/p" "$(caps_next arm down:c down:c:repeat up:c down:a)"
     check "caps: F is fill" "-/c fill/c" "$(caps down:f18 down:f)"
+    rearm() { "$lua_bin" - "$work/wk.lua" << 'EOF_LUA'
+local out = {}
+hs = { timer = { secondsSinceEpoch = function() return 0 end, doAfter = function() return { stop = function() end } end },
+  alert = { show = function(m) out[#out + 1] = "alert " .. m end } }
+local M = dofile(arg[1])
+M.awaitNext(function(k) out[#out + 1] = "first " .. tostring(k) end)
+M.awaitNext(function(k) out[#out + 1] = "second " .. tostring(k) end)
+local action = M.capsKey("down", "c", false, false, 0.5)
+out[#out + 1] = action
+io.write(table.concat(out, "|"))
+EOF_LUA
+    }
+    check "awaitNext while armed cancels the earlier wait with nil, then the new one picks" "first nil|next c" "$(rearm)"
     fill_plan() { "$lua_bin" - "$work/wk.lua" << 'EOF_LUA'
 hs = {}
 local M = dofile(arg[1])

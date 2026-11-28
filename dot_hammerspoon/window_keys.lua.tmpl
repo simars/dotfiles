@@ -380,16 +380,22 @@ function M.fillDecision(rec, current)
   return (rec and sameFrame(rec.to, current)) and "restore" or "fill"
 end
 local function fill()
+  for known in pairs(filled) do
+    if hs.window.get(known) == nil then filled[known] = nil end -- its window is gone
+  end
   local win = hs.window.focusedWindow()
-  if not win then return end
-  local id, current = win:id(), win:frame()
+  local id = win and win:id()
+  if not id then return end
+  local current = win:frame()
   local rec = filled[id]
   if M.fillDecision(rec, current) == "restore" then
     filled[id] = nil
     win:setFrame(rec.from, 0)
   else
-    win:maximize()
-    filled[id] = { from = current, to = win:frame() }
+    win:maximize(0) -- at once, so the frame read next is the final one
+    local after = win:frame()
+    -- Already filling the screen: nothing to go back to.
+    filled[id] = (not sameFrame(current, after)) and { from = current, to = after } or nil
   end
 end
 
@@ -397,6 +403,9 @@ end
 function M.awaitNext(fn, seconds)
   seconds = seconds or 3
   if M.timers.await then M.timers.await:stop() end
+  local previous = M.nextFn
+  M.nextFn = nil
+  if previous then runExtra("next", function() previous(nil) end) end -- cancels the earlier wait (closes its hint)
   M.nextFn = fn
   M.armAwait(hs.timer.secondsSinceEpoch(), seconds)
   M.timers.await = hs.timer.doAfter(seconds + 0.05, function()
@@ -416,7 +425,7 @@ local function runCapsAction(action)
   elseif verb == "send" then M.send(tonumber(arg))
   elseif verb == "tile" then tile()
   elseif verb == "rescue" then require("window_rescue").rescue(false)
-  elseif verb == "fill" then fill()
+  elseif verb == "fill" then runExtra("fill", fill)
   elseif verb == "next" then
     if M.timers.await then M.timers.await:stop() end
     local f = M.nextFn
@@ -475,7 +484,7 @@ function M.start()
   end
   bind(PREFIX, "l", tile)
   bind(PREFIX, "u", function() require("window_rescue").rescue(false) end)
-  bind(PREFIX, "f", fill)
+  bind(PREFIX, "f", function() runExtra("fill", fill) end)
   hs.urlevent.bind("window-keys-probe", probe)
   startCapsLayer()
   M.ownRemap()
