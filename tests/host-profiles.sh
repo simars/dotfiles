@@ -1610,7 +1610,33 @@ for host in omarchy arch ubuntu debian; do
 done
 check "init.lua loads dictation right after capture_keys, inside a pcall that alerts" \
     'local capturesOk, capturesErr = pcall(function() require("capture_keys").start() end)|if not capturesOk then hs.alert.show("capture_keys failed: " .. tostring(capturesErr)) end|local dictationOk, dictationErr = pcall(function() require("dictation").start() end)|if not dictationOk then hs.alert.show("dictation failed: " .. tostring(dictationErr)) end' \
-    "$(grep -A4 -F 'local capturesOk' dot_hammerspoon/init.lua | grep -v '^$' | paste -sd'|' -)"
+    "$(grep -A3 -F 'local capturesOk' dot_hammerspoon/init.lua | grep -v '^$' | paste -sd'|' -)"
+# App keys (Caps+O, then a letter): every Mac, no Linux host; loaded after dictation in a pcall.
+for host in darwin intel; do
+    check "$host manages the app keys" yes "$(manages "$host" .hammerspoon/app_keys.lua)"
+done
+for host in omarchy arch ubuntu debian; do
+    check "$host has no app keys" no "$(manages "$host" .hammerspoon/app_keys.lua)"
+done
+check "init.lua loads app_keys right after dictation, inside a pcall that alerts" \
+    'local dictationOk, dictationErr = pcall(function() require("dictation").start() end)|if not dictationOk then hs.alert.show("dictation failed: " .. tostring(dictationErr)) end|local appKeysOk, appKeysErr = pcall(function() require("app_keys").start() end)|if not appKeysOk then hs.alert.show("app_keys failed: " .. tostring(appKeysErr)) end' \
+    "$(grep -A3 -F 'local dictationOk' dot_hammerspoon/init.lua | paste -sd'|' -)"
+if [[ -n "$luac_bin" ]]; then
+    check "app keys compile" ok "$("$luac_bin" -p dot_hammerspoon/app_keys.lua 2>&1 && echo ok)"
+fi
+if [[ -n "$lua_bin" ]]; then
+    app_pick() { "$lua_bin" - << 'EOF_LUA'
+hs = {}
+local M = dofile("dot_hammerspoon/app_keys.lua")
+local out = {}
+for _, k in ipairs({ "a", "b", "c", "e", "g", "h", "i", "m", "o", "p", "s", "t", "z", "q" }) do out[#out + 1] = k .. "=" .. tostring(M.pick(k)) end
+io.write(table.concat(out, " "), "|", M.hint())
+EOF_LUA
+    }
+    check "app keys: every letter picks its bundle ID, other letters nil, the hint lists them" \
+        "a=com.anthropic.claudefordesktop b=com.google.Chrome c=com.todesktop.230313mzl4w4u92 e=com.microsoft.VSCode g=com.mitchellh.ghostty h=dev.herdr.app i=com.google.antigravity-ide m=com.google.GeminiMacOS o=com.microsoft.Outlook p=com.1password.1password s=com.tinyspeck.slackmacgap t=com.microsoft.teams2 z=us.zoom.xos q=nil|A Claude  B Chrome  C Cursor  E VS Code  G Ghostty  H Herdr  I Antigravity  M Gemini  O Outlook  P 1Password  S Slack  T Teams  Z Zoom" \
+        "$(app_pick)"
+fi
 if [[ -n "$luac_bin" ]]; then
     check "dictation keys compile" ok "$("$luac_bin" -p dot_hammerspoon/dictation.lua 2>&1 && echo ok)"
 fi
@@ -1903,6 +1929,51 @@ EOF_LUA
     check "caps: an extra key's auto-repeat does not repeat it" "-/c extra c/c -/c" "$(caps_extra down:f18@0 down:c@0.5 down:c:repeat)"
     check "caps: an unregistered letter is still swallowed" "-/c -/c" "$(caps_extra down:f18@0 down:q@0.5)"
     check "caps: rolling fast onto a registered letter is still a Caps tap" "-/c toggle-caps/p" "$(caps_extra down:f18@0 down:c@0.1)"
+    # Next-key mode: the step "arm" arms it as Caps+O's function would (3 s from that step); "O" is a registered key.
+    caps_next() { "$lua_bin" - "$work/wk.lua" "$@" << 'EOF_LUA'
+hs = {}
+local M = dofile(arg[1])
+M.extra = { o = true }
+local out, t = {}, 0
+for i = 2, #arg do
+  local step, at = arg[i]:match("^([^@]+)@?(.*)$")
+  t = at ~= "" and tonumber(at) or t + 0.05
+  if step == "arm" then
+    M.armAwait(t, 3)
+    out[#out + 1] = "arm"
+  else
+    local kind, key, a, b = step:match("^(%a+):([^:]+):?(%a*):?(%a*)$")
+    local action, consume = M.capsKey(kind, key, a == "shift" or b == "shift", a == "repeat" or b == "repeat", t)
+    out[#out + 1] = (action or "-") .. "/" .. (consume and "c" or "p")
+  end
+end
+io.write(table.concat(out, " "))
+EOF_LUA
+    }
+    check "next key: Caps held through O and the letter" "-/c extra o/c arm -/c next c/c -/c -/c" \
+        "$(caps_next down:f18@0 down:o@0.5 arm up:o down:c up:c up:f18)"
+    check "next key: Caps released after O, the letter still picks, and Caps's release does not toggle" "-/c extra o/c arm -/c -/c next c/c -/c" \
+        "$(caps_next down:f18@0 down:o@0.5 arm up:o up:f18 down:c up:c)"
+    check "next key: Esc cancels" "-/c extra o/c arm next escape/c" "$(caps_next down:f18@0 down:o@0.5 arm down:escape)"
+    check "next key: a later letter with Caps up passes (one-shot)" "arm next c/c -/c -/p" "$(caps_next arm down:c up:c down:a)"
+    check "next key: wins over a built-in (1 is next 1, not desktop 1)" "-/c extra o/c arm next 1/c" "$(caps_next down:f18@0 down:o@0.5 arm down:1)"
+    check "next key: past the deadline it disarms and typing passes" "arm -/p" "$(caps_next arm@0 down:c@3.5)"
+    check "next key: O's own auto-repeat does not pick O" "-/c extra o/c arm -/c next c/c" "$(caps_next down:f18@0 down:o@0.5 arm down:o:repeat down:c)"
+    check "next key: the pick's repeats and release are swallowed" "arm next c/c -/c -/c -/p" "$(caps_next arm down:c down:c:repeat up:c down:a)"
+    check "caps: F is fill" "-/c fill/c" "$(caps down:f18 down:f)"
+    fill_plan() { "$lua_bin" - "$work/wk.lua" << 'EOF_LUA'
+hs = {}
+local M = dofile(arg[1])
+local rec = { from = { x = 10, y = 10, w = 500, h = 400 }, to = { x = 0, y = 25, w = 1440, h = 875 } }
+io.write(table.concat({
+  M.fillDecision(nil, rec.to),
+  M.fillDecision(rec, { x = 0, y = 25, w = 1440, h = 875 }),
+  M.fillDecision(rec, { x = 100, y = 25, w = 1440, h = 875 }),
+  M.fillDecision(rec, { x = 10, y = 10, w = 500, h = 400 }),
+}, " "))
+EOF_LUA
+    }
+    check "fill: first press fills, again on the filled frame restores, a moved or restored window fills again" "fill restore fill fill" "$(fill_plan)"
     # addKey and postPrefixKey (window_keys), under a minimal hs: a failing bind leaves nothing registered, a failing
     # key function alerts, an unknown key code is an assertion with a clear message.
     keys_api() { "$lua_bin" - "$work/wk.lua" "$1" << 'EOF_LUA'

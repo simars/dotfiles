@@ -5,6 +5,8 @@
 --   Ctrl+Option+Cmd + Shift + 1-9     send the focused window to desktop N of its screen, and go with it
 --   Ctrl+Option+Cmd + L               lay out this screen's windows once, like Hyprland's dwindle layout
 --   Ctrl+Option+Cmd + U               the window rescue (as Cmd+Ctrl+U)
+--   Ctrl+Option+Cmd + F               fill the screen with the window; again restores its earlier frame
+--   Caps + O                          (app_keys.lua, via M.addKey and M.awaitNext) the next key picks an app to open
 -- Holding Caps Lock does the same as holding Ctrl+Option+Cmd; a tap of Caps Lock still toggles capitals. macOS hands
 -- Caps Lock over as F18 (hidutil, .chezmoidata/macos.toml caps_lock_remap), which M.capsKey turns into these actions.
 -- Other modules add keys to the Caps layer (and the prefix) with M.addKey: capture_keys.lua owns C, Shift+C, X, V, M, P.
@@ -274,11 +276,18 @@ end
 --       letter is typed (as keyd's overloadt2 on Omarchy)
 --   a key swallowed while F18 was held               its repeats and release are swallowed too, even after F18 is up;
 --                                                    any other key-up passes (a key pressed before Caps comes up)
+--   next-key mode (M.awaitNext, armed by a key's function such as Caps+O): the next key down that is not F18 is
+--       consumed as "next <key>" ("next escape" for Esc), whether Caps is still held or not, and wins over the roll
+--       rule and the built-in keys; its release and repeats are swallowed. Past its deadline it disarms by itself.
 --   no F18 or layer event for 3 s                    the hold is stale (a missed release): keys pass again
 local LAYER = { left = "left", right = "right", up = "up", down = "down" }
 local ROLL, STALE = 0.2, 3
 M.extra = {} -- keys other modules added with M.addKey: "c" or "shift+c" -> function
-local caps = { held = false, used = false, since = 0, last = 0, swallowed = {} }
+local caps = { held = false, used = false, since = 0, last = 0, swallowed = {}, await = nil }
+
+-- Arm next-key mode until now + seconds (pure; M.awaitNext calls it).
+function M.armAwait(now, seconds) caps.await = now + (seconds or 3) end
+function M.disarmAwait() caps.await = nil end
 function M.capsKey(kind, key, shift, isRepeat, now)
   now = now or 0
   if key == "f18" then
@@ -295,6 +304,13 @@ function M.capsKey(kind, key, shift, isRepeat, now)
     if caps.swallowed[key] then caps.swallowed[key] = nil return nil, true end
     return nil, false
   end
+  if caps.await and now > caps.await then caps.await = nil end
+  if caps.await and not (isRepeat and caps.swallowed[key]) then
+    caps.await = nil
+    caps.used = true
+    caps.swallowed[key] = true
+    return "next " .. key, true
+  end
   if not caps.held then return nil, caps.swallowed[key] == true end
   if now - caps.last > STALE then caps.held = false return nil, false end
   caps.last = now
@@ -303,6 +319,7 @@ function M.capsKey(kind, key, shift, isRepeat, now)
   elseif key:match("^[1-9]$") then action = (shift and "send " or "go ") .. key
   elseif key == "l" then action = "tile"
   elseif key == "u" then action = "rescue"
+  elseif key == "f" then action = "fill"
   end
   local id = (shift and "shift+" or "") .. key
   local extra = not action and M.extra[id]
@@ -318,7 +335,7 @@ function M.capsKey(kind, key, shift, isRepeat, now)
 end
 
 -- Keys window_keys owns; M.addKey refuses them.
-local function ownKey(key) return LAYER[key] ~= nil or key:match("^[1-9]$") ~= nil or key == "l" or key == "u" end
+local function ownKey(key) return LAYER[key] ~= nil or key:match("^[1-9]$") ~= nil or key == "l" or key == "u" or key == "f" end
 
 -- Run a key's function; an error alerts instead of reaching Hammerspoon's console unseen. Both the prefix hotkey and
 -- the Caps layer come through here.
@@ -353,6 +370,43 @@ function M.postPrefixKey(key)
 end
 function M.capsReset() caps.held, caps.swallowed = false, {} end
 
+-- Fill: the focused window takes its whole screen; again, while it still has that frame, it goes back. filled[id] =
+-- { from = frame before, to = frame after filling }. A window moved or resized since is filled again.
+local filled = {}
+local function sameFrame(a, b)
+  return math.abs(a.x - b.x) < 2 and math.abs(a.y - b.y) < 2 and math.abs(a.w - b.w) < 2 and math.abs(a.h - b.h) < 2
+end
+function M.fillDecision(rec, current)
+  return (rec and sameFrame(rec.to, current)) and "restore" or "fill"
+end
+local function fill()
+  local win = hs.window.focusedWindow()
+  if not win then return end
+  local id, current = win:id(), win:frame()
+  local rec = filled[id]
+  if M.fillDecision(rec, current) == "restore" then
+    filled[id] = nil
+    win:setFrame(rec.from, 0)
+  else
+    win:maximize()
+    filled[id] = { from = current, to = win:frame() }
+  end
+end
+
+-- Next-key mode: fn(keyName) runs for the next key (fn(nil) for Esc or when seconds, default 3, pass without one).
+function M.awaitNext(fn, seconds)
+  seconds = seconds or 3
+  if M.timers.await then M.timers.await:stop() end
+  M.nextFn = fn
+  M.armAwait(hs.timer.secondsSinceEpoch(), seconds)
+  M.timers.await = hs.timer.doAfter(seconds + 0.05, function()
+    M.disarmAwait()
+    local f = M.nextFn
+    M.nextFn = nil
+    if f then runExtra("next", function() f(nil) end) end
+  end)
+end
+
 local function runCapsAction(action)
   local verb, arg = action:match("^(%S+) ?(.*)$")
   if verb == "toggle-caps" then hs.hid.capslock.toggle()
@@ -362,6 +416,12 @@ local function runCapsAction(action)
   elseif verb == "send" then M.send(tonumber(arg))
   elseif verb == "tile" then tile()
   elseif verb == "rescue" then require("window_rescue").rescue(false)
+  elseif verb == "fill" then fill()
+  elseif verb == "next" then
+    if M.timers.await then M.timers.await:stop() end
+    local f = M.nextFn
+    M.nextFn = nil
+    if f then runExtra("next", function() f(arg ~= "escape" and arg or nil) end) end
   elseif verb == "extra" then runExtra(arg, M.extra[arg])
   end
 end
@@ -415,6 +475,7 @@ function M.start()
   end
   bind(PREFIX, "l", tile)
   bind(PREFIX, "u", function() require("window_rescue").rescue(false) end)
+  bind(PREFIX, "f", fill)
   hs.urlevent.bind("window-keys-probe", probe)
   startCapsLayer()
   M.ownRemap()

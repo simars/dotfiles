@@ -14,6 +14,8 @@ local capturesOk, capturesErr = pcall(function() require("capture_keys").start()
 if not capturesOk then hs.alert.show("capture_keys failed: " .. tostring(capturesErr)) end
 local dictationOk, dictationErr = pcall(function() require("dictation").start() end)
 if not dictationOk then hs.alert.show("dictation failed: " .. tostring(dictationErr)) end
+local appKeysOk, appKeysErr = pcall(function() require("app_keys").start() end)
+if not appKeysOk then hs.alert.show("app_keys failed: " .. tostring(appKeysErr)) end
 
 local localConfig = hs.configdir .. "/local.lua"
 if hs.fs.attributes(localConfig) then dofile(localConfig) end

@@ -242,6 +242,7 @@ One prefix for window keys on every machine: **Ctrl+Option+Cmd** on the Macs, **
 | Prefix + Shift + 1–9 | Send the window to desktop N of its screen, and go with it | Super+Shift+1–9 |
 | Prefix + L | Lay out this screen's windows once, like Hyprland (dwindle) | — (Hyprland tiles by itself) |
 | Prefix + U | Window rescue (as Cmd+Ctrl+U, above) | Window rescue (as Super+Ctrl+U) |
+| Prefix + F (or Caps+F) | Fill the window's screen; again restores its earlier frame | Omarchy's own full-screen-desktop toggle (stays) |
 
 * **Caps Lock is a one-key prefix:** hold Caps Lock instead of the three keys (Caps+arrows, Caps+Shift+arrows, Caps+1–9, Caps+Shift+1–9, Caps+L, Caps+U); a quick tap still turns capitals on and off. On Omarchy, Shift then Caps is still Compose. Typing fast from Caps onto a letter (within 200 ms) stays Caps Lock + letter, so it never fires a window or Omarchy shortcut. Mac: Hammerspoon (Caps Lock arrives as F18 while it runs); Omarchy: keyd, private guide `~/guides/omarchy/caps-prefix`.
 * **Caps Lock in password fields (Mac):** macOS hides keys from Hammerspoon there (secure input), so a Caps tap does not toggle capitals in a password field; toggle before clicking into it. The three-key prefix works everywhere. If Caps Lock ever does nothing at all (Hammerspoon crashed), `hidutil property --set '{"UserKeyMapping":[]}'` gives it back until Hammerspoon starts again.
