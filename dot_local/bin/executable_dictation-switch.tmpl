@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+{{- if eq .chezmoi.os "darwin" }}
+# dictation-switch: which dictation the Mac's keys (hold Right Option, Caps+Space) start: Apple's or Superwhisper.
+# The choice is a one-word file, ~/.local/state/dictation/backend, that Hammerspoon (dictation.lua) reads at each
+# press. Cheatsheet: "Dictation (macOS and Omarchy)".
+#   dictation-switch                     show the current one
+#   dictation-switch apple|superwhisper [--dry-run]
+# Every changing command is printed first as "+ <command>"; --dry-run only prints. bash 3.2 safe.
+set -euo pipefail
+
+state="${DICTATION_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dictation}/backend"
+dry=no backend=""
+for arg in "$@"; do
+    case "$arg" in
+        --dry-run) dry=yes ;;
+        apple | superwhisper) backend="$arg" ;;
+        *)
+            echo "usage: dictation-switch [apple|superwhisper] [--dry-run]" >&2
+            exit 2
+            ;;
+    esac
+done
+
+if [[ -z "$backend" ]]; then
+    if [[ -s "$state" ]]; then
+        echo "Dictation keys use: $(head -n1 "$state")"
+    else
+        echo "Dictation keys use: Superwhisper when installed, else Apple (no choice saved in $state)"
+    fi
+    exit 0
+fi
+
+show() { printf '+ %s\n' "$*"; }   # print a command line exactly as it runs (callers quote with %q)
+q() { printf '%q' "$1"; }
+
+dir="${state%/*}"
+msg="Hammerspoon is not running: the menu bar item refreshes at its next start."
+show "mkdir -p $(q "$dir")"
+[[ "$dry" == yes ]] || mkdir -p "$dir"
+show "tmp=\$(mktemp $(q "$dir/backend.XXXXXX"))"
+if [[ "$dry" == yes ]]; then
+    tmp="$dir/backend.XXXXXX"
+else
+    tmp="$(mktemp "$dir/backend.XXXXXX")"
+fi
+show "printf '%s\\n' $(q "$backend") > $(q "$tmp")"
+[[ "$dry" == yes ]] || printf '%s\n' "$backend" > "$tmp"
+show "mv $(q "$tmp") $(q "$state")"
+[[ "$dry" == yes ]] || mv "$tmp" "$state"
+show "open -g hammerspoon://dictation-changed > /dev/null 2>&1 || echo $(q "$msg") >&2"
+if [[ "$dry" != yes ]]; then
+    open -g hammerspoon://dictation-changed > /dev/null 2>&1 || echo "$msg" >&2
+    echo "Dictation keys now use: $backend"
+fi
+{{- else }}
+# dictation-switch: which dictation Omarchy's keys (hold Right Alt, Alt+Space, Caps+Space) start: Voxtype or
+# Superwhisper. A thin wrapper over the private guide ~/guides/omarchy/dictation/switch.sh. Cheatsheet: "Dictation
+# (macOS and Omarchy)".
+#   dictation-switch                     show the current one
+#   dictation-switch voxtype|superwhisper [--dry-run]
+# Every command is printed first as "+ <command>"; --dry-run only prints.
+set -euo pipefail
+
+guide="$HOME/guides/omarchy/dictation/switch.sh"
+dry=no backend=""
+for arg in "$@"; do
+    case "$arg" in
+        --dry-run) dry=yes ;;
+        voxtype | superwhisper) backend="$arg" ;;
+        *)
+            echo "usage: dictation-switch [voxtype|superwhisper] [--dry-run]" >&2
+            exit 2
+            ;;
+    esac
+done
+
+if [[ ! -x "$guide" ]]; then
+    echo "$guide is missing: the guides come from the private ~/.cfg repository (see setup-guides)." >&2
+    exit 1
+fi
+
+if [[ -z "$backend" ]]; then
+    printf '+ exec %q\n' "$guide"
+    [[ "$dry" == yes ]] || exec "$guide"
+    exit 0
+fi
+printf '+ exec %q %q\n' "$guide" "$backend"
+[[ "$dry" == yes ]] || exec "$guide" "$backend"
+{{- end }}

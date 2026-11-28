@@ -302,6 +302,61 @@ check_cleanshot() {
     fi
 }
 check_cleanshot
+# Dictation (hold Right Option, Caps+Space; cheatsheet "Dictation (macOS and Omarchy)"): read-only. Superwhisper needs
+# its CLI (~/.local/bin/superwhisper, what Hammerspoon starts) and one first launch (permissions, its own shortcuts
+# cleared: Hammerspoon drives it). Apple's dictation keys are only reported, never changed (AGENTS.md 3.5): entry 164
+# of com.apple.symbolichotkeys holds the shortcut (modifier 262144 = Control twice, 8388608 = Globe/fn twice) and
+# AppleFnUsageType 3 means the Globe key starts dictation. Plain grep/sed/awk, tolerant of other output shapes.
+check_dictation() {
+    local app="${SUPERWHISPER_APP:-/Applications/superwhisper.app}" hot mod enabled fn keys="" control=0 globe=0
+    if [[ -d "$app" ]]; then
+        if [[ -x "$HOME/.local/bin/superwhisper" ]]; then
+            echo "OK:   Superwhisper CLI (~/.local/bin/superwhisper)"
+        else
+            note "Superwhisper is installed but its CLI is not, so hold Right Option and Caps+Space cannot start it. Fix: curl -fsSL https://superwhisper.com/install-cli.sh | SUPERWHISPER_BINDIR=\$HOME/.local/bin bash"
+        fi
+        if [[ -f "$HOME/Documents/superwhisper/settings/settings.json" ]]; then
+            echo "OK:   Superwhisper has been opened (settings exist)"
+        elif [[ -n "${SSH_CONNECTION:-}${SSH_TTY:-}" ]]; then
+            # macOS can block ~/Documents for an SSH session, so a missing file proves nothing here.
+            echo "INFO: Superwhisper's first launch not checked over SSH (~/Documents may be blocked)"
+        else
+            note "open Superwhisper once (permissions); in its settings clear its own keyboard shortcuts: Hammerspoon drives it (Option+Space belongs to Gemini/ChatGPT)"
+        fi
+    fi
+    # Real output: `164 = { enabled = 1; value = { parameters = ( 8388608, 4286578687 ); type = modifier; }; };`: the
+    # modifier is the FIRST parameter, and only when the type is "modifier" (a "standard" key shortcut is not one).
+    hot="$(defaults read com.apple.symbolichotkeys AppleSymbolicHotKeys 2> /dev/null | awk '
+        /^[ \t]*164[ \t]*=/ { inblk = 1; next }
+        inblk && /enabled[ \t]*=/ { v = $0; gsub(/[^0-9]/, "", v); en = v }
+        inblk && /parameters/ { inpar = 1; n = 0; next }
+        inblk && inpar && /\)/ { inpar = 0; next }
+        inblk && inpar { v = $0; gsub(/[^0-9]/, "", v); n++; if (n == 1) mod = v }
+        inblk && /type[ \t]*=/ { t = $0; sub(/.*=[ \t]*/, "", t); gsub(/[^a-z]/, "", t); ty = t }
+        inblk && /^    \}/ { exit }
+        END { if (ty != "modifier") mod = 0; print en + 0, mod + 0 }')" || hot=""
+    enabled="${hot%% *}" mod="${hot##* }"
+    fn="$(defaults read com.apple.HIToolbox AppleFnUsageType 2> /dev/null | tr -d '[:space:]')" || fn=""
+    if [[ "$enabled" == 1 ]]; then
+        case "$mod" in
+            262144) control=1 ;;
+            8388608) globe=1 ;;
+            0 | "") ;;
+            *) keys="modifier $mod" ;;
+        esac
+    fi
+    [[ "$fn" == 3 ]] && globe=1
+    [[ "$control" == 1 ]] && keys="Control twice"
+    if [[ "$globe" == 1 ]]; then
+        [[ -n "$keys" ]] && keys="$keys, "
+        keys="${keys}Globe twice"
+    fi
+    echo "INFO: Apple dictation keys: ${keys:-none detected}"
+    if [[ "$control" != 1 || "$globe" != 1 ]]; then
+        todo "confirm Apple dictation starts with both Globe twice and Control twice (docs/NEW_MACHINE.md)"
+    fi
+}
+check_dictation
 {{- if eq .chezmoi.arch "arm64" }}
 # Apps chezmoi installs with Homebrew (.chezmoidata/packages.toml, darwin.brew.cask_apps) that are in /Applications but
 # not Homebrew's and not from the App Store: taking them over failed at install, and the package step does not run

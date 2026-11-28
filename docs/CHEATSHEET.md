@@ -268,6 +268,21 @@ Capture keys on the Caps layer (hold Caps Lock; the Ctrl+Option+Cmd prefix on th
 * **CleanShot's Record Screen shortcut must be Ctrl+Option+Cmd+V** (Settings → Shortcuts), because Caps+V presses it; the apply's to-do says when it is not.
 * **Where:** Mac, `~/.hammerspoon/capture_keys.lua` (chezmoi; CleanShot is looked for at each press); Omarchy, the private guide `~/guides/omarchy/desktop-keys` (`setup-guides apply`).
 
+### Dictation (macOS and Omarchy)
+Hold a key and talk; let go and the text is typed where the cursor is. Superwhisper does the listening on both; each machine has one more backend (Apple's dictation on the Mac, Voxtype on Omarchy).
+
+| Keys | macOS | Omarchy |
+| :--- | :--- | :--- |
+| Hold **Right Option** / **Right Alt**, alone | Dictate while held, after **0.3 s** held alone | Dictate while held (Omarchy's own, unchanged) |
+| **Caps+Space** | Start / stop | Start / stop |
+| **Alt+Space** | not used (Option+Space belongs to Gemini/ChatGPT) | Start / stop (Omarchy's own, stays) |
+
+* **Right Option + any key within 0.3 s types as before** (accents, symbols): nothing records and nothing flashes.
+* **Which dictation:** `dictation-switch` shows the current one. Mac: `dictation-switch apple|superwhisper` (writes `~/.local/state/dictation/backend`; the Hammerspoon menu bar item shows it and has the same two choices). Omarchy: `dictation-switch voxtype|superwhisper` (runs `~/guides/omarchy/dictation/switch.sh`). Add `--dry-run` to only print the commands.
+* **Mac without a choice saved:** Superwhisper when it is installed, else Apple's. Superwhisper needs its CLI at `~/.local/bin/superwhisper` and one first launch; the apply names what is missing (`docs/NEW_MACHINE.md`).
+* **Apple's dictation** keeps its own keys, Control twice and Globe twice; the apply only reports which are set (`INFO: Apple dictation keys`) and does not change them.
+* **Vocabulary:** terms, replacements and pronunciations are shared between the machines by the private guide `~/guides/dictation`; check it with `~/guides/dictation/vocab.sh status`. `chezmoi apply` runs its pull. Apple's dictation takes no vocabulary, and the Mac's Superwhisper gets terms and replacements (pronunciations are Linux only).
+
 ### Option as Alt in the Mac Terminals
 A Mac terminal sends `Alt` keys (`Esc` plus the key) only when Option is set to act as Meta; otherwise Option types special characters (`ƒ`, `©`, `ü`). chezmoi sets **left Option = Alt, right Option = special characters** (macOS only):
 

@@ -61,6 +61,7 @@ casks = [
     "iterm2",
     "kitty",
     "slack",
+    "superwhisper",
     "visual-studio-code",
     "warp",
     "wave"
@@ -74,6 +75,7 @@ claude = "Claude.app"
 cursor = "Cursor.app"
 "google-chrome" = "Google Chrome.app"
 slack = "Slack.app"
+superwhisper = "superwhisper.app"
 "visual-studio-code" = "Visual Studio Code.app"
 
 # Omarchy: installed only with Omarchy's own commands (`omarchy pkg add`, `omarchy pkg aur add`), never pacman, apt

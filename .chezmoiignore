@@ -58,6 +58,10 @@ Library/**
 # setup-guides: Omarchy's guides (~/guides/omarchy), Omarchy only.
 .local/bin/setup-guides
 {{ end }}
+# dictation-switch: the Macs (Apple or Superwhisper) and Omarchy (Voxtype or Superwhisper); other Linux has neither.
+{{ if and (eq .chezmoi.os "linux") (ne (dig "osRelease" "id" "" .chezmoi) "omarchy") }}
+.local/bin/dictation-switch
+{{ end }}
 # Off Omarchy, ~/.config/mise/config.toml carries the shared mise settings itself.
 {{ if ne (dig "osRelease" "id" "" .chezmoi) "omarchy" }}
 .config/mise/conf.d

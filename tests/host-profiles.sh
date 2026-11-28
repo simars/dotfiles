@@ -1683,6 +1683,137 @@ check "CleanShot's Record Screen is Ctrl+Option+Cmd+V (base64 wrapped over lines
 printf '<plist><dict><key>recordScreen</key>\n<data>\n\tSomethingElse=\n</data></dict></plist>\n' > "$csd/export"
 check "CleanShot's Record Screen is something else: a note and a to-do that say what to set" "2" \
     "$(cs_check | tr '|' '\n' | grep -c 'Record Screen = Ctrl+Option+Cmd+V (Caps+V)')"
+# dictation-switch: one template per OS. macOS writes the state file atomically and pokes Hammerspoon; Omarchy hands
+# over to the guide's switch.sh. Stub HOME and stub `open`; --dry-run writes nothing.
+render darwin dot_local/bin/executable_dictation-switch.tmpl > "$work/ds-darwin"
+render omarchy dot_local/bin/executable_dictation-switch.tmpl > "$work/ds-omarchy"
+check "dictation-switch renders to valid bash on darwin and omarchy" "ok ok" \
+    "$(bash -n "$work/ds-darwin" && echo ok) $(bash -n "$work/ds-omarchy" && echo ok)"
+check "dictation-switch is deployed on darwin and omarchy, not on other Linux" "yes yes no" \
+    "$(manages darwin .local/bin/dictation-switch) $(manages omarchy .local/bin/dictation-switch) $(manages ubuntu .local/bin/dictation-switch)"
+dsh="$work/dshome"
+mkdir -p "$dsh/bin" "$dsh/guides/omarchy/dictation"
+printf '#!/bin/sh\necho "open $*" >> "$HOME/open.log"\n' > "$dsh/bin/open"
+chmod +x "$dsh/bin/open"
+printf '#!/bin/sh\necho "switch.sh $*" >> "$HOME/switch.log"\n' > "$dsh/guides/omarchy/dictation/switch.sh"
+chmod +x "$dsh/guides/omarchy/dictation/switch.sh"
+ds() { # ds darwin|omarchy ARGS...
+    local f="$work/ds-$1"; shift
+    HOME="$dsh" XDG_STATE_HOME="$dsh/state" PATH="$dsh/bin:$PATH" bash "$f" "$@" 2>&1 | sed "s#$dsh#HOME#g" | paste -sd'|' -
+}
+check "darwin dry-run apple prints every command exactly as it would run, and runs none (not even mktemp)" \
+    "+ mkdir -p HOME/state/dictation|+ tmp=\$(mktemp HOME/state/dictation/backend.XXXXXX)|+ printf '%s\\n' apple > HOME/state/dictation/backend.XXXXXX|+ mv HOME/state/dictation/backend.XXXXXX HOME/state/dictation/backend|+ open -g hammerspoon://dictation-changed > /dev/null 2>&1 || echo Hammerspoon\\ is\\ not\\ running:\\ the\\ menu\\ bar\\ item\\ refreshes\\ at\\ its\\ next\\ start. >&2" \
+    "$(ds darwin --dry-run apple)"
+check "darwin dry-run leaves no state and no open call" "no no" \
+    "$([[ -e "$dsh/state" ]] && echo yes || echo no) $([[ -e "$dsh/open.log" ]] && echo yes || echo no)"
+ds darwin superwhisper > /dev/null
+check "darwin superwhisper writes the state file (no temp file left) and opens the Hammerspoon URL" "superwhisper|backend|open -g hammerspoon://dictation-changed" \
+    "$(cat "$dsh/state/dictation/backend")|$(ls "$dsh/state/dictation" | paste -sd, -)|$(cat "$dsh/open.log")"
+check "darwin with no argument prints the current backend" "Dictation keys use: superwhisper" "$(ds darwin)"
+ds darwin apple > /dev/null
+check "darwin apple replaces the state file" "apple" "$(cat "$dsh/state/dictation/backend")"
+check "darwin rejects voxtype and junk with exit 2" "2 2" \
+    "$(HOME="$dsh" bash "$work/ds-darwin" voxtype > /dev/null 2>&1; echo $?) $(HOME="$dsh" bash "$work/ds-darwin" nonsense > /dev/null 2>&1; echo $?)"
+check "omarchy dry-run superwhisper prints the switch.sh line and runs nothing" "+ exec HOME/guides/omarchy/dictation/switch.sh superwhisper|no" \
+    "$(ds omarchy --dry-run superwhisper)|$([[ -e "$dsh/switch.log" ]] && echo yes || echo no)"
+ds omarchy voxtype > /dev/null
+check "omarchy voxtype runs switch.sh voxtype; no argument runs it bare" "switch.sh voxtype" "$(cat "$dsh/switch.log")"
+rm -f "$dsh/switch.log"; ds omarchy > /dev/null
+check "omarchy with no argument runs switch.sh with none" "switch.sh " "$(cat "$dsh/switch.log")"
+rm -f "$dsh/switch.log"
+check "omarchy dry-run with no argument prints the exec line and runs nothing" "+ exec HOME/guides/omarchy/dictation/switch.sh|no" \
+    "$(ds omarchy --dry-run)|$([[ -e "$dsh/switch.log" ]] && echo yes || echo no)"
+check "omarchy rejects apple with exit 2" "2" "$(HOME="$dsh" bash "$work/ds-omarchy" apple > /dev/null 2>&1; echo $?)"
+rm -f "$dsh/guides/omarchy/dictation/switch.sh"
+check "omarchy without the guide: a message and exit 1" "1" "$(HOME="$dsh" bash "$work/ds-omarchy" voxtype > /dev/null 2>&1; echo $?)"
+check "Superwhisper is a cask, its app named in cask_apps" "yes yes" \
+    "$(grep -q '^    "superwhisper",' .chezmoidata/packages.toml && echo yes || echo no) $(grep -qx 'superwhisper = "superwhisper.app"' .chezmoidata/packages.toml && echo yes || echo no)"
+
+# check_dictation (darwin, read-only): Superwhisper CLI and first-launch notes; Apple's keys from stubbed `defaults`.
+render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_dictation() {/,/^}/p' > "$work/dict.sh"
+check "only the Macs have the dictation check" "yes no" \
+    "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -q '^check_dictation$' && echo yes || echo no) $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -q 'check_dictation' && echo yes || echo no)"
+dk="$work/dk"
+mkdir -p "$dk/bin" "$dk/home/.local/bin" "$dk/app"
+cat > "$dk/bin/defaults" << 'EOF_DEFAULTS'
+#!/bin/sh
+case "$3" in
+    AppleSymbolicHotKeys) [ -e "$DK/hotkeys" ] && cat "$DK/hotkeys" || exit 1 ;;
+    AppleFnUsageType) [ -e "$DK/fn" ] && cat "$DK/fn" || exit 1 ;;
+    *) exit 1 ;;
+esac
+EOF_DEFAULTS
+chmod +x "$dk/bin/defaults"
+hotkeys() { # hotkeys ENABLED TYPE PARAM...: the real shape (4-space indent at the 164 line), others around it
+    local enabled="$1" type="$2" params="" p; shift 2
+    for p in "$@"; do params="$params                $p,
+"; done
+    params="${params%,
+}"
+    cat > "$dk/hotkeys" << EOF_HK
+{
+    163 =     {
+        enabled = 0;
+        value =         {
+            parameters =             (
+                65535,
+                96,
+                8388608
+            );
+            type = standard;
+        };
+    };
+    164 =     {
+        enabled = $enabled;
+        value =         {
+            parameters =             (
+$params
+            );
+            type = $type;
+        };
+    };
+    165 =     {
+        enabled = 1;
+        value =         {
+            parameters =             (
+                65535,
+                1,
+                8388608
+            );
+            type = standard;
+        };
+    };
+}
+EOF_HK
+}
+dict() { DK="$dk" HOME="$dk/home" SUPERWHISPER_APP="$dk/app/superwhisper.app" PATH="$dk/bin:$PATH" bash -c 'note() { echo "NOTE: $1"; todo "$1"; }; todo() { echo "TODO: $1"; }; source "$0"; check_dictation' "$work/dict.sh" 2>&1 | paste -sd'|' -; }
+apple_todo="TODO: confirm Apple dictation starts with both Globe twice and Control twice (docs/NEW_MACHINE.md)"
+check "no Superwhisper, no Apple keys readable: only the info line and the Apple to-do" "INFO: Apple dictation keys: none detected|$apple_todo" "$(dict)"
+mkdir -p "$dk/app/superwhisper.app"
+check "Superwhisper without CLI and settings: two notes (CLI install command, first launch)" "2 1 1" \
+    "$(dict | tr '|' '\n' | grep -c '^NOTE:') $(dict | grep -c 'install-cli.sh | SUPERWHISPER_BINDIR=\$HOME/.local/bin bash') $(dict | grep -c 'open Superwhisper once (permissions); in its settings clear its own keyboard shortcuts')"
+check "over SSH the missing settings file gives no to-do, only an info line" "0 1" \
+    "$(SSH_CONNECTION='1 2 3 4' dict | tr '|' '\n' | grep -c '^NOTE: open Superwhisper once') $(SSH_CONNECTION='1 2 3 4' dict | grep -c 'not checked over SSH')"
+check "over SSH the CLI note still appears (it is not under ~/Documents)" "1" "$(SSH_TTY=/dev/ttys001 dict | tr '|' '\n' | grep -c '^NOTE: Superwhisper is installed but its CLI')"
+printf '#!/bin/sh\n' > "$dk/home/.local/bin/superwhisper"; chmod +x "$dk/home/.local/bin/superwhisper"
+check "CLI present, settings missing: only the first-launch note" "1 0" \
+    "$(dict | tr '|' '\n' | grep -c '^NOTE: open Superwhisper once') $(dict | grep -c 'install-cli.sh')"
+mkdir -p "$dk/home/Documents/superwhisper/settings"; echo '{}' > "$dk/home/Documents/superwhisper/settings/settings.json"
+check "CLI and settings present: no Superwhisper note" "0" "$(dict | tr '|' '\n' | grep -c '^NOTE:')"
+hotkeys 1 modifier 262144 4294705151
+check "Control twice only: reported, to-do stays" "INFO: Apple dictation keys: Control twice" "$(dict | tr '|' '\n' | grep INFO)"
+check "Control twice only keeps the to-do" "1" "$(dict | tr '|' '\n' | grep -c '^TODO: confirm Apple dictation')"
+echo 3 > "$dk/fn"
+check "Control twice and Globe (AppleFnUsageType 3): both reported, no to-do" "INFO: Apple dictation keys: Control twice, Globe twice|0" \
+    "$(dict | tr '|' '\n' | grep INFO)|$(dict | tr '|' '\n' | grep -c '^TODO:')"
+hotkeys 0 modifier 262144 4294705151; rm -f "$dk/fn"
+check "dictation shortcut disabled: none detected" "INFO: Apple dictation keys: none detected" "$(dict | tr '|' '\n' | grep INFO)"
+hotkeys 1 modifier 8388608 4286578687
+check "Globe twice in the shortcut: reported as Globe twice" "INFO: Apple dictation keys: Globe twice" "$(dict | tr '|' '\n' | grep INFO)"
+hotkeys 1 modifier 1048576 4293918463
+check "another modifier: reported with its number" "INFO: Apple dictation keys: modifier 1048576" "$(dict | tr '|' '\n' | grep INFO)"
+hotkeys 1 standard 65535 59 262144
+check "164 as a standard key shortcut (three parameters) is not read as a modifier" "INFO: Apple dictation keys: none detected" "$(dict | tr '|' '\n' | grep INFO)"
 if [[ -n "$luac_bin" ]]; then
     check "window keys render and compile" ok "$("$luac_bin" -p "$work/wk.lua" 2>&1 && echo ok)"
 fi

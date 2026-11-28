@@ -60,16 +60,22 @@ and apps whose config just changed and need a reload. Follow it until it says no
    lists it while it is not running. Its own settings (Dock icon, console on top) can stay off.
 5. **CleanShot X, if this Mac has it:** in its Settings → Shortcuts set **Record Screen** to Ctrl+Option+Cmd+V, so
    Caps+V records (cheatsheet: "Captures"). The apply lists it while the shortcut is not set.
-6. **iTerm2, once:** the menu **iTerm2 > Install Claude Code Integration**; choose **Mark Rewritable and Install**.
+6. **Dictation, if you use it:** (cheatsheet: "Dictation") open **Superwhisper** once (grant its permissions) and, in its
+   own settings, clear its keyboard shortcuts: Hammerspoon starts it (hold Right Option, Caps+Space). Install its CLI,
+   which Hammerspoon runs: `curl -fsSL https://superwhisper.com/install-cli.sh | SUPERWHISPER_BINDIR=$HOME/.local/bin bash`.
+   For Apple's dictation, set it to **Control twice** (Keyboard > Dictation > Shortcut) and "Press 🌐 key to" **Start
+   Dictation**, then confirm on screen that both Globe twice and Control twice start it (the apply only reads these
+   settings and lists the step until both are detected).
+7. **iTerm2, once:** the menu **iTerm2 > Install Claude Code Integration**; choose **Mark Rewritable and Install**.
    Then quit and reopen iTerm2, so it loads the shared global settings (cheatsheet: "Same iTerm2 on Every Mac").
-7. **Warp, if you use it:** Settings > Features > Keys: Left Option is Meta on, Right Option is Meta off. Warp's
+8. **Warp, if you use it:** Settings > Features > Keys: Left Option is Meta on, Right Option is Meta off. Warp's
    account sync carries it to your other Macs, and chezmoi leaves it alone.
-8. **Screen Sharing control:** System Settings > General > Sharing > **Remote Management** (a script can't turn on
+9. **Screen Sharing control:** System Settings > General > Sharing > **Remote Management** (a script can't turn on
    screen control). The apply lists it while it is off.
-9. **MCP servers:** with each agent's own command or claude.ai connectors (`~/ai-tooling/docs/MCP_NATIVE_SETUP.md`).
+10. **MCP servers:** with each agent's own command or claude.ai connectors (`~/ai-tooling/docs/MCP_NATIVE_SETUP.md`).
    Never run ai-tooling's retired `make mcp-*`.
-10. **Log out and back in** once, for the trackpad settings.
-11. **Check:** `chezmoi apply`. Repeat steps from the list until it says `Nothing to do on this machine`.
+11. **Log out and back in** once, for the trackpad settings.
+12. **Check:** `chezmoi apply`. Repeat steps from the list until it says `Nothing to do on this machine`.
 
 ## B. New Omarchy machine
 
@@ -108,7 +114,7 @@ What the list at the end of `chezmoi apply` / `chezmoi update` can name:
 | Kind | Examples | Where it comes from |
 | :--- | :--- | :--- |
 | Requirement warnings | gitleaks missing (fails the apply), old git or mise, SSH passphrase not saved, missing Omarchy packages, runtimes, plugins or guides | `run_after_99_assert_requirements.sh` |
-| Once-per-machine steps not done | no SSH key, `~/.cfg` not cloned, ai-tooling not set up, dotfiles-local links missing (Mac), Hammerspoon not installed or not running (Mac), `gh` not on SSH or not logged in, LunarVim not linked (Omarchy) | `run_after_99_assert_requirements.sh` |
+| Once-per-machine steps not done | no SSH key, `~/.cfg` not cloned, ai-tooling not set up, dotfiles-local links missing (Mac), Hammerspoon not installed or not running (Mac), Superwhisper CLI or first launch missing and Apple dictation keys unconfirmed (Mac), `gh` not on SSH or not logged in, LunarVim not linked (Omarchy) | `run_after_99_assert_requirements.sh` |
 | No work email answer | `chezmoi init` never got a work email (an init with `--promptDefaults`, or a machine set up before 2026-11-19): `chezmoi init --prompt` | `run_after_99_assert_requirements.sh` |
 | iTerm2 (Mac) | reopen iTerm2 for updated global settings; chezmoi's profile not the default; Claude Code integration missing; macOS still takes Ctrl+Space (settings changed on one Mac only are reported, not listed) | `run_after_96_macos_iterm2.sh` |
 | macOS settings (Mac) | log out and back in after trackpad, scrolling, appearance or Spotlight settings were written; a key `defaults` could not write; Remote Login, Screen Sharing or wake for network access on AC is off | `run_after_97_macos_defaults.sh` |
