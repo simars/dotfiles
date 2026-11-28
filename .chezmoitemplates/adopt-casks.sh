@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # adopt_casks APPS_DIR: before brew bundle, take over apps Homebrew did not install (.chezmoidata/packages.toml,
 # darwin.brew.cask_apps). An app in APPS_DIR from the App Store (Contents/_MASReceipt) is left alone, and its cask goes
 # into $skipped_casks so brew bundle does not try to install it over that copy. Every command is printed before it runs.

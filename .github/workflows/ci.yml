@@ -34,7 +34,8 @@ jobs:
 
       - name: Validate Non-Template Shell Scripts
         run: |
-          find . -type f -name "*.sh" -not -name "*.tmpl" -exec shellcheck {} +
+          # modify-json.sh is a Go template body (it starts with {{), not shell; templates are checked rendered by the tests.
+          find . -type f -name "*.sh" -not -name "*.tmpl" -not -path "./.chezmoitemplates/modify-json.sh" -exec shellcheck {} +
 
   test-matrix:
     name: Test Apply (${{ matrix.os }})

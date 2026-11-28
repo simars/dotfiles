@@ -62,6 +62,7 @@ if [[ -x "$BREW_PREFIX/bin/brew" ]]; then
     echo "    done"
 else
     # Printed by hand: run would print the whole installer script that $(curl ...) expands to.
+    # shellcheck disable=SC2016 # printed as written, not expanded
     echo '    $ /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" || die "Homebrew's installer failed; fix what it reports, then run this again."
 fi

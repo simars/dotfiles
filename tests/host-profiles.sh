@@ -1191,6 +1191,7 @@ check "claude-a uses its own login when it has one, never a token" "cfg=alt toke
     "$(claude_a_run "$ca/login" CLAUDE_CODE_OAUTH_TOKEN=inherited CLAUDE_A_SECRETS_FILE="$ca/missing" -- -p hi 2>&1)"
 check "claude-a keeps its own login across syncs" '"ALT"' \
     "$(claude_a_run "$ca/login" -- --sync 2> /dev/null; jq -c .oauthAccount.accountUuid "$ca/login/alt/.claude.json")"
+# shellcheck disable=SC2012 # a scratch folder of fixed names: ls lists it plainly
 check "claude-a links shared entries, never the per-account ones" \
     ".claude.json .sync-mcp.json .sync.jq plugins@ projects@ settings.json@ skills@" \
     "$(cd "$ca/run/alt" && for f in $(ls -A | LC_ALL=C sort); do [[ -L "$f" ]] && f="$f@"; printf '%s ' "$f"; done | sed 's/ $//')"
@@ -1216,6 +1217,7 @@ check "claude-a --sync prints each command it runs" "mkdir mv ln rm jq mv jq" \
 check "claude-a merges .claude.json: main settings, its own account keys, projects and MCP servers" \
     '{"mcpServers":{"n":{},"own":{}},"oauthAccount":{"accountUuid":"ALT"},"projects":{"/p":{"hasTrustDialogAccepted":true},"/q":{"hasTrustDialogAccepted":true}},"theme":"light"}' \
     "$(jq -cS . "$ca/sync/alt/.claude.json")"
+# shellcheck disable=SC2012 # a scratch folder of fixed names: ls lists it plainly
 check "claude-a keeps its own entry aside before linking" "agents yes" \
     "$(ls "$ca/sync/alt/.pre-link" | sed 's/\..*//') $([[ -L "$ca/sync/alt/agents" && ! -e "$ca/sync/alt/plugins" ]] && echo yes)"
 ln -s "$ca/nowhere" "$ca/sync/main/dangling"
@@ -1401,6 +1403,7 @@ esac
 EOF_GIT
     chmod +x "$bm/bin/"* "$bm/brew/bin/brew" "$bm/home/.local/bin/ssh-key-remember"
 }
+# shellcheck disable=SC2119,SC2120 # macboot passes its own arguments on; most calls have none
 macboot() { BM="$bm" HOME="$bm/home" BREW_PREFIX="$bm/brew" PATH="$bm/bin:/usr/bin:/bin" bash bootstrap/macos.sh "$@" 2>&1; echo "exit=$?"; }
 bm_reset
 check "bootstrap/macos.sh on an Intel Mac stops, pointing to INTEL_MACS.md, nothing run" "1|exit=1|no-log" \
@@ -1752,6 +1755,7 @@ check "darwin dry-run apple prints every command exactly as it would run, and ru
 check "darwin dry-run leaves no state and no open call" "no no" \
     "$([[ -e "$dsh/state" ]] && echo yes || echo no) $([[ -e "$dsh/open.log" ]] && echo yes || echo no)"
 ds darwin superwhisper > /dev/null
+# shellcheck disable=SC2012 # a scratch folder of fixed names: ls lists it plainly
 check "darwin superwhisper writes the state file (no temp file left) and opens the Hammerspoon URL" "superwhisper|backend|open -g hammerspoon://dictation-changed" \
     "$(cat "$dsh/state/dictation/backend")|$(ls "$dsh/state/dictation" | paste -sd, -)|$(cat "$dsh/open.log")"
 check "darwin with no argument prints the current backend" "Dictation keys use: superwhisper" "$(ds darwin)"
@@ -2422,7 +2426,7 @@ if command -v make > /dev/null 2>&1; then
     # reads it would see "leaked"); prints "EXIT|output". Arguments, not variables, so nothing leaks into the next case.
     at_run() {
         local out rc
-        rm -rf "$at/home" "$at/cache" "$at/tmp"
+        rm -rf "${at:?}/home" "${at:?}/cache" "${at:?}/tmp"
         mkdir -p "$at/home" "$at/cache" "$at/tmp"
         [[ -z "$1" ]] || { mkdir -p "$at/home/ai-tooling" && printf '%b' "$1" > "$at/home/ai-tooling/Makefile"; }
         out="$(printf 'leaked\n' | HOME="$at/home" TMPDIR="$at/tmp" CHEZMOI_CACHE_DIR="$at/cache" PATH="${2:-$PATH}" bash "${3:-$at/script.sh}" 2>&1)"
@@ -2561,7 +2565,7 @@ render darwin "$dv94" > "$dv/script-darwin.sh"
 # dv_run VOCAB_BODY CLI(yes|no) [SCRIPT]: scratch HOME; the stub vocab.sh runs VOCAB_BODY; prints "EXIT|output"
 dv_run() {
     local out rc
-    rm -rf "$dv/home" "$dv/cache" "$dv/bin"
+    rm -rf "${dv:?}/home" "${dv:?}/cache" "${dv:?}/bin"
     mkdir -p "$dv/home/.local/bin" "$dv/cache" "$dv/bin"
     if [[ -n "$1" ]]; then
         mkdir -p "$dv/home/guides/dictation"
