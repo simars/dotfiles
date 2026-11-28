@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# chezmoi modify script for the Herdr desktop app's ~/.config/herdr-app/keys.json (macOS and Omarchy). The app writes
+# this file on its first launch with every default shortcut; any edit makes the whole file the user's, so this only
+# sets the chords shared with terminal Herdr (Alt+1..9 tabs, Alt+Up/Down spaces, Alt+Enter splits, Ctrl+Alt+arrows
+# panes, ...) inside "global" and removes alt-left/alt-right. A missing file stays missing (empty input prints nothing:
+# a file with only these keys would drop every app default). Input that is not JSON with a "global" object, or no jq,
+# is printed unchanged, and so is input that already matches, byte for byte.
+set -euo pipefail
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+input="$(cat && printf x)"
+input="${input%x}"
+[[ -n "${input//[[:space:]]/}" ]] || exit 0
+filter='
+  .global += (
+    [range(1; 10) | {key: "alt-\(.)", value: "tab.select:\(.)"}] | from_entries
+    + {
+      "alt-up": "space.prev", "alt-down": "space.next",
+      "alt-shift-up": "agent.prev", "alt-shift-down": "agent.next",
+      "alt-enter": "pane.split:down", "alt-shift-enter": "pane.split:right",
+      "alt-escape": "pane.close",
+      "ctrl-alt-left": "pane.go:left", "ctrl-alt-right": "pane.go:right",
+      "ctrl-alt-up": "pane.go:up", "ctrl-alt-down": "pane.go:down",
+      "alt-shift-left": {command: "tab.move", args: {by: -1}},
+      "alt-shift-right": {command: "tab.move", args: {by: 1}}
+    }
+  ) | del(.global["alt-left"], .global["alt-right"])'
+if command -v jq > /dev/null 2>&1 \
+    && printf '%s' "$input" | jq -e '(type == "object") and (.global | type == "object")' > /dev/null 2>&1 \
+    && updated="$(printf '%s' "$input" | jq --indent 2 "$filter" 2> /dev/null)" \
+    && [[ "$(printf '%s' "$updated" | jq -S . 2> /dev/null)" != "$(printf '%s' "$input" | jq -S . 2> /dev/null)" ]]; then
+    printf '%s\n' "$updated"
+else
+    printf '%s' "$input"
+fi

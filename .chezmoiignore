@@ -41,10 +41,9 @@ Library/**
 .config/ghostty
 .config/ghostty/**
 {{ end }}
-# The Herdr desktop app's settings (Option as Alt): macOS only; on Linux it needs nothing beyond herdr's config.
+# The Herdr desktop app: settings.json (Option as Alt) is macOS only; keys.json (shared chords) is managed on both.
 {{ if ne .chezmoi.os "darwin" }}
-.config/herdr-app
-.config/herdr-app/**
+.config/herdr-app/settings.json
 # Hammerspoon (window rescue, Cmd+Ctrl+U): a macOS app. Omarchy's Super+Ctrl+U is a private guide in ~/.cfg.
 .hammerspoon
 .hammerspoon/**

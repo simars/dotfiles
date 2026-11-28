@@ -2498,5 +2498,46 @@ check "dictation vocab: no guide is silent, exit 0, no to-do" "0| " "$res $(dv_t
 res="$(dv_run 'sleep 5; echo late' yes)"
 check "dictation vocab: a hung pull is bounded when timeout exists (or just finishes)" 0 "${res%%|*}"
 
+# The Herdr app's keys.json (shared chords) and its requirement check. Fixture: works' untouched 0.1.16 default file.
+for host in darwin omarchy; do check "$host manages the Herdr app's keys.json" yes "$(manages "$host" .config/herdr-app/keys.json)"; done
+check "darwin manages the Herdr app's settings.json" yes "$(manages darwin .config/herdr-app/settings.json)"
+check "omarchy does not manage the Herdr app's settings.json" no "$(manages omarchy .config/herdr-app/settings.json)"
+hk="$work/hk"; mkdir -p "$hk"
+cp tests/fixtures/herdr-app-keys.json "$hk/in.json"
+hk_run() { bash dot_config/herdr-app/modify_keys.json; }
+check "herdr keys: empty stdin prints nothing" "" "$(hk_run < /dev/null | wc -c | tr -d ' ' | sed 's/^0$//')"
+hk_run < "$hk/in.json" > "$hk/out.json"
+check "herdr keys: chords set, alt-left/right gone, ctrl-shift-t kept" \
+    "tab.select:1 tab.select:9 space.prev space.next agent.prev agent.next pane.split:down pane.split:right pane.close pane.go:left pane.go:right pane.go:up pane.go:down -1 1 null null tab.new" \
+    "$(jq -r '.global | [.["alt-1"], .["alt-9"], .["alt-up"], .["alt-down"], .["alt-shift-up"], .["alt-shift-down"], .["alt-enter"], .["alt-shift-enter"], .["alt-escape"], .["ctrl-alt-left"], .["ctrl-alt-right"], .["ctrl-alt-up"], .["ctrl-alt-down"], .["alt-shift-left"].args.by, .["alt-shift-right"].args.by, .["alt-left"], .["alt-right"], .["ctrl-shift-t"]] | map(tostring) | join(" ")' "$hk/out.json")"
+touched='["alt-1","alt-2","alt-3","alt-4","alt-5","alt-6","alt-7","alt-8","alt-9","alt-up","alt-down","alt-shift-up","alt-shift-down","alt-enter","alt-shift-enter","alt-escape","ctrl-alt-left","ctrl-alt-right","ctrl-alt-up","ctrl-alt-down","alt-shift-left","alt-shift-right","alt-left","alt-right"]'
+check "herdr keys: the terminal section and every other global key are unchanged" "" \
+    "$(diff <(jq -S --argjson t "$touched" '[.terminal, (.global | with_entries(select(.key as $k | $t | index($k) | not)))]' "$hk/in.json") <(jq -S --argjson t "$touched" '[.terminal, (.global | with_entries(select(.key as $k | $t | index($k) | not)))]' "$hk/out.json"))"
+hk_run < "$hk/out.json" > "$hk/out2.json"
+check "herdr keys: a second run on its own output is byte-identical" "" "$(cmp "$hk/out.json" "$hk/out2.json" 2>&1)"
+for case_in in 'not json {' '{}' '{"global": 3}' '[1,2]' '{"terminal":{"a":"b"}}'; do
+    check "herdr keys: input '$case_in' passes through unchanged" "ok" "$(printf '%s' "$case_in" | hk_run | cmp -s - <(printf '%s' "$case_in") && echo ok)"
+done
+# check_herdr_app_keys (scratch HOME, stubbed herdr-app)
+render omarchy run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_herdr_app_keys() {/,/^}/p' > "$work/hak.sh"
+check "both OSes run the Herdr app keys check" "yes yes" \
+    "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -q '^check_herdr_app_keys$' && echo yes || echo no) $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -q '^check_herdr_app_keys$' && echo yes || echo no)"
+ha="$work/ha"; mkdir -p "$ha/bin" "$ha/home" "$ha/nobundle" "$ha/empty"
+printf '#!/bin/sh\necho "herdr-app $HA_VERSION"\n' > "$ha/bin/herdr-app"; chmod +x "$ha/bin/herdr-app"
+ha_run() { HA_VERSION="$1" HOME="$ha/home" HERDR_APP_BUNDLE="$ha/nobundle/Herdr.app" PATH="$ha/bin:$PATH" bash -c 'note() { echo "NOTE: $1"; todo "$1"; }; todo() { echo "TODO: $1"; }; source "$0"; check_herdr_app_keys' "$work/hak.sh" 2>&1 | grep '^TODO' | paste -sd'|' -; }
+check "herdr app keys: no keys.json gives the open-the-app todo; first run records the version silently" "1 0.1.16" \
+    "$(ha_run 0.1.16 | grep -c 'open the Herdr app once, then chezmoi apply') $(cat "$ha/home/.local/state/chezmoi/herdr-app-keys-version")"
+mkdir -p "$ha/home/.config/herdr-app"; echo '{}' > "$ha/home/.config/herdr-app/keys.json"
+check "herdr app keys: same version, keys.json present: quiet" "" "$(ha_run 0.1.16)"
+check "herdr app keys: a new version gives one todo and is recorded" "1 0.1.17" \
+    "$(ha_run 0.1.17 | grep -c 'Herdr app is now 0.1.17') $(cat "$ha/home/.local/state/chezmoi/herdr-app-keys-version")"
+check "herdr app keys: and none on the next apply" "" "$(ha_run 0.1.17)"
+rm -rf "$ha/home/.local"
+check "herdr app keys: first ever run with keys.json present is silent" "" "$(ha_run 0.1.16)"
+mkdir -p "$ha/app/Herdr.app"
+check "herdr app keys: nothing installed is silent" "" "$(rm -rf "$ha/home/.config/herdr-app"; HOME="$ha/home" HERDR_APP_BUNDLE="$ha/nobundle/Herdr.app" PATH="$ha/empty" "$BASH" -c 'note() { echo "TODO: $1"; }; source "$0"; check_herdr_app_keys' "$work/hak.sh" 2>&1)"
+check "herdr app keys: a bundle without a binary on PATH still gives the keys.json todo" "1" \
+    "$(HOME="$ha/home" HERDR_APP_BUNDLE="$ha/app/Herdr.app" PATH="$ha/empty" "$BASH" -c 'note() { echo "TODO: $1"; }; source "$0"; check_herdr_app_keys' "$work/hak.sh" 2>&1 | grep -c 'open the Herdr app once')"
+
 echo "$pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

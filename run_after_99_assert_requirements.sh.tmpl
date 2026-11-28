@@ -464,6 +464,35 @@ if command -v herdr > /dev/null 2>&1; then
     fi
 fi
 reload_hint "$HOME/.config/herdr/config.toml" herdr "Herdr's config changed: run herdr server reload-config (or press Ctrl-b r in Herdr)"
+# The Herdr desktop app (herdr-app): its keys.json is the app's own file, never created here (a file holding only our
+# keys would drop every app default), so it exists after the app's first launch. Any edit makes the whole file ours,
+# so an app update's new default keys never arrive by themselves: report each new version once.
+check_herdr_app_keys() {
+    local bundle="${HERDR_APP_BUNDLE:-/Applications/Herdr.app}" bin="" version="" state="$HOME/.local/state/chezmoi" last tmp
+    bin="$(PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" command -v herdr-app 2> /dev/null)" || bin=""
+    if [[ -z "$bin" && -x "$bundle/Contents/MacOS/Herdr" ]]; then
+        bin="$bundle/Contents/MacOS/Herdr"
+    fi
+    if [[ -z "$bin" && ! -d "$bundle" ]]; then
+        return 0
+    fi
+    if [[ ! -f "$HOME/.config/herdr-app/keys.json" ]]; then
+        note "open the Herdr app once, then chezmoi apply (its keys): the app writes ~/.config/herdr-app/keys.json on first launch and chezmoi adds the shared chords to it"
+    fi
+    [[ -n "$bin" ]] || return 0
+    version="$("$bin" --version 2> /dev/null | awk '{ v = $NF } END { print v }')" || version=""
+    [[ -n "$version" ]] || return 0
+    last="$(cat "$state/herdr-app-keys-version" 2> /dev/null)" || last=""
+    if [[ "$last" != "$version" ]]; then
+        if [[ -n "$last" ]]; then
+            note "Herdr app is now $version: its new default keys don't reach a managed keys.json; compare with its release notes"
+        fi
+        echo "\$ mkdir -p $state && printf '%s\\n' $version > $state/herdr-app-keys-version"
+        mkdir -p "$state" && tmp="$(mktemp "$state/herdr-app-keys-version.XXXXXX")" \
+            && printf '%s\n' "$version" > "$tmp" && mv "$tmp" "$state/herdr-app-keys-version"
+    fi
+}
+check_herdr_app_keys
 reload_hint "$HOME/.config/tmux/tmux.conf" tmux "tmux's config changed: press Ctrl-b r in tmux"
 {{- if .agent_usability.copy_on_select }}
 # Claude Code keeps copy on select in its global config (/config writes it there), not in settings.json: report, never write.

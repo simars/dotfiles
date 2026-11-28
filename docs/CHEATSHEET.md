@@ -684,6 +684,27 @@ One config on every machine. The prefix is `Ctrl-b` or `Ctrl-Space` (Omarchy's o
 
 On the Macs `Ctrl-arrows` after the prefix never arrive (macOS switches Spaces or opens Mission Control), so tmux's 1-cell resize and Herdr's resize mode work only on Omarchy; resize with `Alt-arrows` after the prefix, or `Ctrl-Option-Shift-arrows`.
 
+**The Herdr app** (`herdr-app`, a separate program from terminal Herdr) has no prefix; chezmoi edits its `~/.config/herdr-app/keys.json` (never creates it: open the app once, then `chezmoi apply`) so the same chords work. Any edit makes that whole file yours, so an app update's new default keys do not arrive by themselves; the apply's to-do list says when the app version changed.
+
+| Action | Terminal Herdr | Herdr app |
+| :--- | :--- | :--- |
+| Select tab 1..9 | `Alt-1` .. `Alt-9` | Same |
+| Previous / next space | `Alt-Up` / `Alt-Down` | Same |
+| Previous / next agent | `Alt-Shift-Up` / `Alt-Shift-Down` | Same |
+| Split below / right | `Alt-Enter` / `Alt-Shift-Enter` | Same |
+| Close pane | `Alt-Esc` | Same |
+| Focus pane | `Ctrl-Alt-arrows` | Same |
+| Move tab left / right | `Alt-Shift-Left` / `Alt-Shift-Right` | Same |
+| New tab | prefix `c` | `Ctrl-Shift-T` |
+| Split | prefix `"` / `%` | `Ctrl-Shift-O` / `Ctrl-Shift-E` |
+| Close pane | prefix `x` | `Ctrl-Shift-X` |
+| Zoom | prefix `z` | `Ctrl-Shift-Z` |
+| Close tab | prefix `&` | `Ctrl-Shift-W` |
+| New space | prefix `C` | `Ctrl-Shift-N` |
+| Rename tab | prefix `,` | `F2` |
+
+From a phone: `herdr` attaches to terminal Herdr's sessions; `hc` lists the Herdr app's terminals and attaches (`Ctrl+\` detaches; `hc attach --observe <terminal>` only watches).
+
 tmux keys Herdr lacks: paste buffers (`]` `#` `=`), command prompt (`:`), mark (`m`), move or pick a window by number (`.` `'`), and `PageUp` into copy mode.
 
 `omarchy refresh tmux` (or `herdr`) puts Omarchy's stock file back; `chezmoi apply ~/.config/tmux/tmux.conf` (or `~/.config/herdr/config.toml`) restores the shared one.
