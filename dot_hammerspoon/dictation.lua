@@ -35,6 +35,14 @@ function M.rightOption(kind, now)
   return nil
 end
 
+-- Each keyCode-61 flagsChanged event toggles Right Option (the alt flag is also set by Left Option, so it cannot
+-- tell which key moved). Returns the kind for rightOption and the new state.
+local rightDown = false
+function M.rightToggle(isDown)
+  if isDown then return "up", false end
+  return "down", true
+end
+
 -- argv lists for op = toggle|start|stop; Apple's is the single entry "menu" (see M.appleDictation).
 function M.commands(backend, op, hasCli)
   if backend == "apple" then return { "menu" } end
@@ -125,7 +133,9 @@ function M.start()
     local now = hs.timer.secondsSinceEpoch()
     if event:getType() == types.flagsChanged then
       if event:getKeyCode() == RIGHT_OPTION then
-        if event:getFlags().alt then
+        local kind
+        kind, rightDown = M.rightToggle(rightDown)
+        if kind == "down" then
           M.rightOption("down", now)
           M.timer:start()
         else
@@ -138,6 +148,17 @@ function M.start()
     end
     return false
   end):start()
+  -- macOS turns an event tap off when a callback is slow, and the Right Option release may be lost then: restart the
+  -- tap, and stop a recording that Right Option started.
+  M.watch = hs.timer.doEvery(5, function()
+    if M.tap:isEnabled() then return end
+    local wasStarted = started
+    M.rightOption("up", hs.timer.secondsSinceEpoch())
+    rightDown = false
+    M.timer:stop()
+    if wasStarted then M.run("stop") end
+    M.tap:start()
+  end)
 end
 
 function M.armed() return armedAt ~= nil end

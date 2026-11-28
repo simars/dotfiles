@@ -1631,6 +1631,20 @@ EOF_LUA
     check "right option: held 0.3 s starts, release stops" "- start stop" "$(rightopt down@0 tick@0.35 up@1)"
     check "right option: a key before 0.3 s disarms, nothing records" "- - - -" "$(rightopt down@0 key@0.1 tick@0.5 up@0.6)"
     check "right option: start happens once" "- start - stop" "$(rightopt down@0 tick@0.35 tick@0.5 up@0.6)"
+    toggles() { "$lua_bin" - << 'EOF_LUA'
+hs = {}
+local M = dofile("dot_hammerspoon/dictation.lua")
+-- Left Option held throughout (alt flag stays set): only Right Option's own events count.
+local down, out = false, {}
+for i = 1, 2 do
+  local kind
+  kind, down = M.rightToggle(down)
+  out[#out + 1] = kind
+end
+io.write(table.concat(out, " "))
+EOF_LUA
+    }
+    check "right option: with Left Option held, Right's press arms and its release stops" "down up" "$(toggles)"
     cmds() { "$lua_bin" - "$@" << 'EOF_LUA'
 hs = {}
 local M = dofile("dot_hammerspoon/dictation.lua")
