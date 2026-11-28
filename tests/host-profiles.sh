@@ -2441,5 +2441,62 @@ else
     echo "SKIP ai-tooling deploy behaviour checks: make not found"
 fi
 
+# run_after_94_dictation_vocab.sh (every host): the apply runs the private guide's `vocab.sh pull` where the guide and a
+# Superwhisper CLI exist. Always exit 0; a failed pull is one to-do line. Stub guide, stub CLI and a scratch HOME.
+dv94=run_after_94_dictation_vocab.sh.tmpl
+for host in $hosts; do
+    check "$host manages the dictation vocabulary script" yes "$(manages "$host" 94_dictation_vocab.sh)"
+    check "$host dictation vocabulary script is valid bash" "" "$(render "$host" "$dv94" | bash -n 2>&1)"
+done
+dv="$work/dictvocab"
+mkdir -p "$dv"
+render omarchy "$dv94" > "$dv/script.sh"
+render darwin "$dv94" > "$dv/script-darwin.sh"
+# dv_run VOCAB_BODY CLI(yes|no) [SCRIPT]: scratch HOME; the stub vocab.sh runs VOCAB_BODY; prints "EXIT|output"
+dv_run() {
+    local out rc
+    rm -rf "$dv/home" "$dv/cache" "$dv/bin"
+    mkdir -p "$dv/home/.local/bin" "$dv/cache" "$dv/bin"
+    if [[ -n "$1" ]]; then
+        mkdir -p "$dv/home/guides/dictation"
+        printf '#!/bin/bash\n%s\n' "$1" > "$dv/home/guides/dictation/vocab.sh"
+        chmod +x "$dv/home/guides/dictation/vocab.sh"
+    fi
+    if [[ "$2" == yes ]]; then
+        printf '#!/bin/sh\nexit 0\n' > "$dv/home/.local/bin/superwhisper"
+        printf '#!/bin/sh\nexit 0\n' > "$dv/bin/superwhisper"
+        chmod +x "$dv/home/.local/bin/superwhisper" "$dv/bin/superwhisper"
+    fi
+    out="$(printf 'leaked\n' | HOME="$dv/home" CHEZMOI_CACHE_DIR="$dv/cache" PATH="$dv/bin:$PATH" bash "${3:-$dv/script.sh}" 2>&1)"
+    rc=$?
+    printf '%s|%s' "$rc" "$out"
+}
+dv_todo() { cat "$dv/cache"/after-apply.* 2> /dev/null; }
+ok_body='echo "args=[$*]"; if read -r x; then echo "READ:$x"; else echo noinput; fi; echo "+ superwhisper vocab add x"; echo "in sync"'
+for script in script.sh script-darwin.sh; do
+    res="$(dv_run "$ok_body" yes "$dv/$script")"
+    check "dictation vocab ($script): runs pull, stdin /dev/null, exit 0" "0 1 1 0" \
+        "${res%%|*} $(printf '%s\n' "$res" | grep -c 'args=\[pull\]') $(printf '%s\n' "$res" | grep -c 'noinput') $(printf '%s\n' "$res" | grep -c 'READ:')"
+    check "dictation vocab ($script): output goes through" 2 "$(printf '%s\n' "$res" | grep -c 'in sync\|+ superwhisper vocab add x')"
+    check "dictation vocab ($script): success adds no to-do" "" "$(dv_todo)"
+done
+res="$(dv_run "$ok_body" yes)"
+check "dictation vocab: prints the command it runs" 1 "$(printf '%s\n' "$res" | grep -c '+ .*vocab.sh pull < /dev/null')"
+res="$(dv_run 'echo boom; exit 1' yes)"
+check "dictation vocab: a failing pull exits 0 and shows its output" "0 1" "${res%%|*} $(printf '%s\n' "$res" | grep -c 'boom')"
+check "dictation vocab: a failing pull adds one to-do" "1 1" "$(dv_todo | wc -l | tr -d ' ') $(dv_todo | grep -c 'vocab.sh pull')"
+res="$(dv_run 'echo ran' no "$dv/script-darwin.sh")"
+check "dictation vocab (darwin): no ~/.local/bin/superwhisper is silent, nothing run, no to-do" "0| " "$res $(dv_todo)"
+# Linux: a PATH holding only the tools the script uses (the real CLI is installed on some hosts)
+dv_run 'echo ran' no > /dev/null
+mkdir -p "$dv/minbin"
+for t in mkdir sed; do ln -sf "$(command -v $t)" "$dv/minbin/$t"; done
+res="$(HOME="$dv/home" CHEZMOI_CACHE_DIR="$dv/cache" PATH="$dv/minbin" "$BASH" "$dv/script.sh" < /dev/null 2>&1; printf '|%s' "$?")"
+check "dictation vocab (linux): no superwhisper on PATH is silent, nothing run, no to-do" "|0 " "$res $(dv_todo)"
+res="$(dv_run '' yes)"
+check "dictation vocab: no guide is silent, exit 0, no to-do" "0| " "$res $(dv_todo)"
+res="$(dv_run 'sleep 5; echo late' yes)"
+check "dictation vocab: a hung pull is bounded when timeout exists (or just finishes)" 0 "${res%%|*}"
+
 echo "$pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

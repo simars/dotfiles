@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Every host. Where the private guide ~/guides/dictation (it comes with ~/.cfg) is present and a Superwhisper CLI exists
+# (Linux: `superwhisper` on PATH; macOS: ~/.local/bin/superwhisper), run its `vocab.sh pull` on every apply, so the shared
+# dictation vocabulary follows the guide. The pull prints `+ <command>` for what it changes and plain lines otherwise;
+# its output goes through, indented. A pull that fails or runs past 60 s (timeout or gtimeout, when one exists) becomes
+# one to-do line. stdin is /dev/null. Never fails the apply (always exits 0). The PATH line is run_after_99's.
+set -u
+{{ template "after-apply.sh" . }}
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+guide="$HOME/guides/dictation/vocab.sh"
+[[ -x "$guide" ]] || exit 0
+{{ if eq .chezmoi.os "darwin" -}}
+[[ -x "$HOME/.local/bin/superwhisper" ]] || exit 0
+{{- else -}}
+command -v superwhisper > /dev/null 2>&1 || exit 0
+{{- end }}
+
+limit=""
+if command -v timeout > /dev/null 2>&1; then
+    limit="timeout 60"
+elif command -v gtimeout > /dev/null 2>&1; then
+    limit="gtimeout 60"
+fi
+
+printf '+ %s%q pull < /dev/null\n' "${limit:+$limit }" "$guide"
+# shellcheck disable=SC2086 # $limit is "timeout 60" or empty
+$limit "$guide" pull < /dev/null 2>&1 | sed 's/^/    /'
+if [[ "${PIPESTATUS[0]}" -ne 0 ]]; then
+    todo "the dictation vocabulary pull failed or timed out (see above): run ~/guides/dictation/vocab.sh pull"
+fi
+exit 0
