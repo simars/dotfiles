@@ -254,7 +254,7 @@ One prefix for window keys on every machine: **Ctrl+Option+Cmd** on the Macs, **
 * **Near miss:** tmux and Herdr use Ctrl+Alt+arrows (panes, no prefix); add Super/Cmd and you are moving windows.
 
 ### Captures (macOS and Omarchy)
-Capture keys on the Caps layer (hold Caps Lock; the Ctrl+Option+Cmd prefix on the Mac and Ctrl+Alt+Super on Omarchy work too, except V on the Mac).
+Capture keys on the Caps layer (hold Caps Lock; the Ctrl+Option+Cmd prefix on the Mac and Ctrl+Alt+Super on Omarchy work too; on the Mac, Ctrl+Option+Cmd+V is CleanShot's own Record Screen shortcut, so it reaches CleanShot directly, while Caps+V is turned into that chord for it).
 
 | Caps+key | Does | Omarchy | Mac (CleanShot X) | Mac without CleanShot |
 | :--- | :--- | :--- | :--- | :--- |
@@ -713,13 +713,14 @@ On the Macs `Ctrl-arrows` after the prefix never arrive (macOS switches Spaces o
 | :--- | :--- | :--- |
 | Select tab 1..9 | `Alt-1` .. `Alt-9` | Same |
 | Previous / next space | `Alt-Up` / `Alt-Down` | Same |
-| Previous / next agent | `Alt-Shift-Up` / `Alt-Shift-Down` | Same |
+| Previous / next agent | — (terminal Herdr has no agent keys) | `Alt-Shift-Up` / `Alt-Shift-Down` |
 | Split below / right | `Alt-Enter` / `Alt-Shift-Enter` | Same |
 | Close pane | `Alt-Esc` | Same |
 | Focus pane | `Ctrl-Alt-arrows` | Same |
 | Move tab left / right | `Alt-Shift-Left` / `Alt-Shift-Right` | Same |
 | New tab | prefix `c` | `Ctrl-Shift-T` |
-| Split | prefix `"` / `%` | `Ctrl-Shift-O` / `Ctrl-Shift-E` |
+| Split down (stack) | prefix `"` or `Alt-Enter` | `Ctrl-Shift-E` |
+| Split right (side by side) | prefix `%` or `Alt-Shift-Enter` | `Ctrl-Shift-O` |
 | Close pane | prefix `x` | `Ctrl-Shift-X` |
 | Zoom | prefix `z` | `Ctrl-Shift-Z` |
 | Close tab | prefix `&` | `Ctrl-Shift-W` |

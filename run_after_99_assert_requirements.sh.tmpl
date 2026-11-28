@@ -506,16 +506,28 @@ check_herdr_app_keys() {
         note "open the Herdr app once, then chezmoi apply (its keys): the app writes ~/.config/herdr-app/keys.json on first launch and chezmoi adds the shared chords to it"
     fi
     [[ -n "$bin" ]] || return 0
-    version="$("$bin" --version 2> /dev/null | awk '{ v = $NF } END { print v }')" || version=""
+    local limit=""
+    if command -v timeout > /dev/null 2>&1; then
+        limit="timeout 10"
+    elif command -v gtimeout > /dev/null 2>&1; then
+        limit="gtimeout 10"
+    fi
+    # shellcheck disable=SC2086 # $limit is "timeout 10" or empty
+    version="$($limit "$bin" --version 2> /dev/null < /dev/null | awk '{ v = $NF } END { print v }')" || version=""
     [[ -n "$version" ]] || return 0
     last="$(cat "$state/herdr-app-keys-version" 2> /dev/null)" || last=""
     if [[ "$last" != "$version" ]]; then
         if [[ -n "$last" ]]; then
             note "Herdr app is now $version: its new default keys don't reach a managed keys.json; compare with its release notes"
         fi
-        echo "\$ mkdir -p $state && printf '%s\\n' $version > $state/herdr-app-keys-version"
-        mkdir -p "$state" && tmp="$(mktemp "$state/herdr-app-keys-version.XXXXXX")" \
-            && printf '%s\n' "$version" > "$tmp" && mv "$tmp" "$state/herdr-app-keys-version"
+        echo "\$ mkdir -p $state"
+        mkdir -p "$state" || return 0
+        echo "\$ tmp=\$(mktemp $state/herdr-app-keys-version.XXXXXX)"
+        tmp="$(mktemp "$state/herdr-app-keys-version.XXXXXX")" || return 0
+        echo "\$ printf '%s\\n' $version > $tmp"
+        printf '%s\n' "$version" > "$tmp"
+        echo "\$ mv $tmp $state/herdr-app-keys-version"
+        mv "$tmp" "$state/herdr-app-keys-version"
     fi
 }
 check_herdr_app_keys

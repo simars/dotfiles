@@ -25,8 +25,12 @@ fi
 
 printf '+ %s%q pull < /dev/null\n' "${limit:+$limit }" "$guide"
 # shellcheck disable=SC2086 # $limit is "timeout 60" or empty
-$limit "$guide" pull < /dev/null 2>&1 | sed 's/^/    /'
-if [[ "${PIPESTATUS[0]}" -ne 0 ]]; then
+out="$($limit "$guide" pull < /dev/null 2>&1)"
+status=$?
+if [[ -n "$out" ]]; then printf '%s\n' "$out" | sed 's/^/    /'; fi
+if [[ "$status" -ne 0 ]]; then
     todo "the dictation vocabulary pull failed or timed out (see above): run ~/guides/dictation/vocab.sh pull"
+elif [[ "$out" == *"only here:"* ]]; then
+    todo "run ~/guides/dictation/vocab.sh capture (this machine has vocabulary the shared list lacks)"
 fi
 exit 0
