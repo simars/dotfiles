@@ -225,15 +225,16 @@ dotfiles() {
 }
 
 dangling() {
-    local found=0 key value exe link
-    say git config --global --get-regexp '^credential\..*\.helper$'
-    while read -r key value; do
-        [[ "$value" == '!/'* ]] || continue
-        exe="${value#!}"; exe="${exe%% *}"
-        [[ -x "$exe" ]] && continue
-        found=1
-        check "git $key runs $exe, which is gone: point it at the program on PATH (git config --file ~/.config/git/config ...)"
-    done < <(git config --global --get-regexp '^credential\..*\.helper$' 2> /dev/null)
+    local found=0 line link helper_check="${GIT_HELPER_CHECK:-$(command -v git-helper-check || echo "$HOME/.local/bin/git-helper-check")}"
+    # git-helper-check (every host, chezmoi): each helper whose program is missing, with its file and the fix.
+    if [[ -x "$helper_check" ]]; then
+        say "$helper_check"
+        while IFS= read -r line; do
+            [[ -z "$line" ]] && continue
+            found=1
+            check "$line"
+        done < <("$helper_check" 2> /dev/null)
+    fi
     # -type l and a test, not -xtype l (GNU only): a link whose target is gone.
     say find "$HOME/.local/bin" "$CONFIG/omarchy/hooks" -type l
     while IFS= read -r link; do

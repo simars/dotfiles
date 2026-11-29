@@ -442,6 +442,21 @@ if command -v gh &> /dev/null; then
         note "gh is not logged in to github.com. Fix: gh auth login"
     fi
 fi
+# git's credential helpers must run programs that exist, or HTTPS to GitHub fails (gh moved from mise to a package once
+# and the helper kept mise's old path; a Homebrew upgrade can do the same): git-helper-check names each broken one with
+# the file it comes from and the fix. GIT_HELPER_CHECK is for tests.
+check_git_helpers() {
+    local bin="${GIT_HELPER_CHECK:-$HOME/.local/bin/git-helper-check}" out line
+    [[ -x "$bin" ]] || return 0
+    if out="$("$bin" 2>&1)"; then
+        echo "OK:   git credential helpers run programs that exist"
+        return 0
+    fi
+    while IFS= read -r line; do
+        [[ -n "$line" ]] && report warn "$line"
+    done <<< "$out"
+}
+check_git_helpers
 # The work identity comes from the `chezmoi init` answers ([data.work]), the same on every host: without them,
 # work repositories get the personal email.
 {{- if dig "work" "enabled" false . }}
@@ -552,7 +567,9 @@ fi
 {{- end }}
 reload_hint "$HOME/.claude/settings.json" claude "Claude Code's settings changed: restart open Claude Code sessions to pick them up"
 reload_hint "$HOME/.copilot/settings.json" copilot "Copilot CLI's settings changed: restart open Copilot sessions (/restart) to pick them up"
-reload_hint "$HOME/.cursor/cli-config.json" cursor-agent "Cursor's agent settings changed: restart open cursor-agent sessions to pick them up"
+# Cursor's agent rewrites this file (its caches) at every start: only the setting chezmoi writes counts.
+reload_hint "$HOME/.cursor/cli-config.json" cursor-agent "Cursor's agent settings changed: restart open cursor-agent sessions to pick them up" '.editor.vimMode'
+
 reload_hint "$HOME/.gemini/antigravity-cli/settings.json" '(agy|antigravity)' "Antigravity's settings changed: restart open agy sessions to pick them up"
 reload_hint "$HOME/.codex/config.toml" codex "Codex's config changed: restart open Codex sessions to pick them up"
 for startup_file in .zshrc .zprofile .aliases; do

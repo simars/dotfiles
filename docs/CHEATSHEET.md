@@ -490,9 +490,13 @@ After a push, one command brings the other machines along, and a machine that mi
 | `machines-update` | For each machine in the private `~/guides/machines/hosts`, in order: SSH check, `config pull --rebase origin main`, `chezmoi update`; the machine you are on runs locally. A machine that holds changes back (mbp-32i) only pulls (`chezmoi git -- pull --ff-only`) and gets the cheatsheet. Ends with a summary: each machine's to-do list, the held-back count, `OFFLINE` for one that is off. Every command printed first; logs in `~/.local/state/machines-update/`. |
 | `machines-update mbp mbp-work` | Only those machines. |
 | `machines-update --status` | Read-only: how far each machine is behind GitHub, and chezmoi changes not applied. `--dry-run` prints the commands only. |
+| `machines-update --check` | Read-only health of every machine in one summary: on Omarchy `update-check`'s CHECK lines; elsewhere git credential helpers whose program is missing (`git-helper-check`), macOS privacy permissions denied or not asked yet (`mac-permissions`, which over SSH can read them and saves the check for the Mac's own shells), files changed outside chezmoi. Exit 1 when anything needs a look. |
 | `dotfiles-behind` | Runs in every new interactive zsh: one line such as `dotfiles: 3 new (chezmoi update) · ~/.cfg: 1 new (config pull --rebase origin main)`, or `2 not pushed`; silent when in step. It compares with the last fetch (no network), and fetches in the background at most every 6 hours, never asking for a passphrase. `dotfiles-behind --fetch` checks now. A machine marked to hold changes back (`~/.local/state/dotfiles-behind/hold`, set by `machines-update`) is told to pull without applying. |
 
 `machines-update` is an alias to the private `~/guides/machines/update.sh` (in `~/.cfg`); `dotfiles-behind` is `~/.local/bin/dotfiles-behind`.
+
+### Git Credential Helpers
+`git-helper-check` (every host, `~/.local/bin`) reads every credential helper in git's config (system, `~/.gitconfig`, `~/.config/git/config`) and names each one whose program is missing, with the file it comes from and the exact fix (`git config --file FILE --replace-all KEY '!gh auth git-credential' 'OLD'`, after a backup). That broke HTTPS to GitHub once, when `gh` moved from mise to a package and the helper kept mise's old path; a Homebrew upgrade can do the same on a Mac. Every apply runs it (a broken helper is a warning on the to-do list), as do `update-check` and `machines-update --check`. `-v` also lists the helpers that are fine. Never fix one with `gh auth setup-git`: it writes `~/.gitconfig`, which chezmoi manages.
 
 ---
 

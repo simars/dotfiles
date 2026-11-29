@@ -2,8 +2,12 @@
 # Shared by the run_after_ scripts (included by their templates): the "To do on this machine" list printed at the end
 # of every apply, so what needs a hand never scrolls away among the OK lines.
 #   todo MESSAGE                     add one line to the list
-#   reload_hint FILE PROCESS MESSAGE add MESSAGE when FILE changed since the last apply and PROCESS is running (an app
+#   reload_hint FILE PROCESS MESSAGE [JQ]
+#                                    add MESSAGE when FILE changed since the last apply and PROCESS is running (an app
 #                                    that reads its config only at start or on a reload key); PROCESS "" skips that test.
+#                                    JQ: only what this jq filter picks counts as a change, for a JSON file its app
+#                                    also writes itself (Cursor's agent rewrites its caches at every start); without jq
+#                                    the whole file counts.
 #                                    PROCESS matches the process name, or the first word of its command line (Copilot
 #                                    CLI's process is named MainThread but started as copilot). PROCESS is spliced into
 #                                    an ERE, so it may be an alternation in parentheses such as (agy|antigravity)
@@ -18,10 +22,14 @@ todo() {
 }
 
 reload_hint() {
-    local file="$1" process="$2" message="$3" sum record old
+    local file="$1" process="$2" message="$3" filter="${4:-}" sum record old
     [[ -f "$file" ]] || return 0
-    sum="$(cksum < "$file")"
     record="$after_apply_state/$(printf '%s' "${file#"$HOME"/}" | tr '/' '_')"
+    if [[ -n "$filter" ]] && command -v jq > /dev/null 2>&1 && sum="$(jq -c "$filter" "$file" 2> /dev/null | cksum)"; then
+        record="$record@keys" # its own record: switching to a filter records once instead of reporting a change
+    else
+        sum="$(cksum < "$file")"
+    fi
     old="$(cat "$record" 2> /dev/null)"
     mkdir -p "$after_apply_state" 2> /dev/null && printf '%s\n' "$sum" > "$record"
     [[ -n "$old" && "$old" != "$sum" ]] || return 0

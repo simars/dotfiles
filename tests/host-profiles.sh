@@ -2455,6 +2455,31 @@ if [[ -n "$base" ]]; then
     done
 fi
 
+# git-helper-check (every host): each credential helper must run a program that exists. A scratch HOME and global
+# config (no system config), stub gh and git-credential-osxkeychain on PATH.
+gh_dir="$work/ghc"
+mkdir -p "$gh_dir/bin" "$gh_dir/home"
+printf '#!/bin/sh\nexit 0\n' > "$gh_dir/bin/gh"; printf '#!/bin/sh\nexit 0\n' > "$gh_dir/bin/git-credential-osxkeychain"; printf '#!/bin/sh\n' > "$gh_dir/real"
+chmod +x "$gh_dir/bin/"* "$gh_dir/real"
+ghc() { HOME="$gh_dir/home" GIT_CONFIG_GLOBAL="$gh_dir/gitconfig" GIT_CONFIG_NOSYSTEM=1 PATH="$gh_dir/bin:$PATH" bash dot_local/bin/executable_git-helper-check "$@" 2>&1; echo "exit=$?"; }
+printf '[credential "https://github.com"]\n\thelper =\n\thelper = !gh auth git-credential\n[credential]\n\thelper = osxkeychain\n\thelper = %s/real --flag\n\thelper = !f() { echo; }; f\n' "$gh_dir" > "$gh_dir/gitconfig"
+check "git-helper-check: every program exists (on PATH, by name, by path; a snippet is skipped): silent, exit 0" "exit=0" "$(ghc)"
+check "git-helper-check -v: one OK line per helper it can test" 3 "$(ghc -v | grep -c '^OK: ')"
+printf '[credential "https://github.com"]\n\thelper =\n\thelper = !/gone/mise/installs/gh/2.1/bin/gh auth git-credential\n[credential]\n\thelper = nosuch\n' > "$gh_dir/gitconfig"
+out="$(ghc)"
+check "git-helper-check: a gh path that is gone gets the gh fix in its own file, the pattern escaped; exit 1" "1|exit=1" \
+    "$(grep -cF "git credential helper credential.https://github.com.helper ($gh_dir/gitconfig) runs /gone/mise/installs/gh/2.1/bin/gh, which is missing, so HTTPS to that host fails. Fix: cp $gh_dir/gitconfig $gh_dir/gitconfig.bak.\$(date +%s) && git config --file $gh_dir/gitconfig --replace-all credential.https://github.com.helper '!gh auth git-credential' '/gone/mise/installs/gh/2\.1/bin/gh' (keep its empty helper = line; never gh auth setup-git)" <<< "$out")|$(tail -1 <<< "$out")"
+check "git-helper-check: a helper name without its git-credential- program is named, matched by its name" 1 \
+    "$(grep -cF "runs git-credential-nosuch, which is missing, so HTTPS to that host fails. Fix: cp $gh_dir/gitconfig $gh_dir/gitconfig.bak.\$(date +%s) && git config --file $gh_dir/gitconfig --replace-all credential.helper '<a helper that exists>' 'nosuch'" <<< "$out")"
+render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_git_helpers() {/,/^}/p' > "$work/ghc-check.sh"
+check "every host's apply checks the git helpers" "1 1 1" \
+    "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -cx check_git_helpers) $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -cx check_git_helpers) $(render ubuntu run_after_99_assert_requirements.sh.tmpl | grep -cx check_git_helpers)"
+ghc_apply() { GIT_HELPER_CHECK="$gh_dir/stub" bash -c 'report() { echo "$1: $2"; }; source "$0"; check_git_helpers' "$work/ghc-check.sh" 2>&1 | paste -sd'|' -; }
+printf '#!/bin/sh\nexit 0\n' > "$gh_dir/stub"; chmod +x "$gh_dir/stub"
+check "apply: helpers fine is one OK line" "OK:   git credential helpers run programs that exist" "$(ghc_apply)"
+printf '#!/bin/sh\necho one broken\necho two broken\nexit 1\n' > "$gh_dir/stub"
+check "apply: each broken helper is a warning (and a to-do)" "warn: one broken|warn: two broken" "$(ghc_apply)"
+
 # The "To do on this machine" list at the end of every apply (.chezmoitemplates/after-apply.sh): the run_after_ scripts
 # add to it, run_after_99 prints it last. A stub pgrep says whether the app "runs" (PGREP_EXIT).
 aa="$work/after-apply"
@@ -2475,6 +2500,16 @@ printf 'three\n' > "$aa/home/app.conf"
 check "reload hint: changed file, app not running" "$nothing" "$(PGREP_EXIT=1 aa_run 'reload_hint "$HOME/app.conf" app "reload app"; print_todo')"
 printf 'four\n' > "$aa/home/app.conf"
 check "reload hint: no process to test" "==> To do on this machine after this apply:|    1. reload shells" "$(PGREP_EXIT=1 aa_run 'reload_hint "$HOME/app.conf" "" "reload shells"; print_todo')"
+# A JSON file its app also writes (Cursor's agent rewrites its caches at every start): with a jq filter only the picked
+# keys count. Switching an existing record to a filter records once and reports nothing.
+printf '{"editor":{"vimMode":true},"cache":1}\n' > "$aa/home/cur.json"
+aa_run 'reload_hint "$HOME/cur.json" app "restart cur"; print_todo' > /dev/null
+check "reload hint with keys: switching to a filter only records" "$nothing" "$(aa_run 'reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
+printf '{"editor":{"vimMode":true},"cache":2}\n' > "$aa/home/cur.json"
+check "reload hint with keys: the app's own keys changed, nothing to do" "$nothing" "$(aa_run 'reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
+printf '{"editor":{"vimMode":false},"cache":2}\n' > "$aa/home/cur.json"
+check "reload hint with keys: a picked key changed, to do" "==> To do on this machine after this apply:|    1. restart cur" "$(aa_run 'reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
+check "requirement check watches only Cursor's vimMode" 1 "$(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -cF "reload_hint \"\$HOME/.cursor/cli-config.json\" cursor-agent \"Cursor's agent settings changed: restart open cursor-agent sessions to pick them up\" '.editor.vimMode'")"
 # Antigravity's `agy` is a symlink to the binary `antigravity`, so the process may carry either name: run_after_99 passes
 # an ERE alternation as PROCESS. A pgrep stand-in that matches like the real one (-x: whole name; -f: the command line)
 # against the one process in $AA_PS ("name|command line") proves both names, and not another one, fire the hint.
@@ -2959,6 +2994,9 @@ if [ "$1" = --user ]; then cat "$UC/failed-user" 2> /dev/null; else cat "$UC/fai
 EOF_UC
     printf '#!/bin/sh\necho 4.6.0-1\n' > "$uc/bin/omarchy"
     printf '#!/bin/sh\necho "$*" >> "$UC/notified"\n' > "$uc/bin/notify-send"
+    # gh for the clean helper fixture; git-helper-check from this checkout (update-check runs it).
+    printf '#!/bin/sh\nexit 0\n' > "$uc/bin/gh"
+    printf '#!/bin/sh\nexec bash "%s/dot_local/bin/executable_git-helper-check" "$@"\n' "$repo" > "$uc/bin/git-helper-check"
     chmod +x "$uc/bin/"*
     # Our block (two keys, one sharing Omarchy's description) and Omarchy's defaults.
     cat > "$uc/home/.config/hypr/bindings.lua" << 'EOF_UC'
@@ -2989,7 +3027,7 @@ EOF_UC
     }
     uc_run() { UC="$uc" HOME="$uc/home" PATH="$uc/bin:$PATH" XDG_STATE_HOME="$uc/state" XDG_CONFIG_HOME="$uc/home/.config" \
         OMARCHY_PATH="$uc/omarchy" UPDATE_CHECK_BINDINGS="$uc/home/.config/hypr/bindings.lua" UPDATE_CHECK_ETC="$uc/etc" \
-        UPDATE_CHECK_PACMAN_LOG="$uc/pacman.log" GIT_CONFIG_GLOBAL="$uc/gitconfig" HYPRLAND_INSTANCE_SIGNATURE="${UC_HYPR-test}" \
+        UPDATE_CHECK_PACMAN_LOG="$uc/pacman.log" GIT_CONFIG_GLOBAL="$uc/gitconfig" GIT_CONFIG_NOSYSTEM=1 HYPRLAND_INSTANCE_SIGNATURE="${UC_HYPR-test}" \
         bash dot_local/bin/executable_update-check "$@" 2>&1; }
     uc_clean; rm -rf "$uc/state"
     echo '[2026-11-29T01:03:19-0500] [ALPM] transaction completed' > "$uc/pacman.log"
@@ -3027,7 +3065,7 @@ EOF_UC
         "$(grep -c '^CHECK: changed outside chezmoi: ~/.config/herdr/config.toml' <<< "$out") $(grep -c 'fine.toml' <<< "$out")"
     check "update-check: a changed Omarchy stock file needs a look" 1 "$(grep -c "^CHECK: Omarchy's stock herdr config changed: merge it" <<< "$out")"
     check "update-check: a git helper and a link that point at nothing need a look" "1 1" \
-        "$(grep -c '^CHECK: git credential.https://github.com.helper runs /gone/mise/gh, which is gone' <<< "$out") $(grep -c '^CHECK: broken link ~/.local/bin/stale' <<< "$out")"
+        "$(grep -c "^CHECK: git credential helper credential.https://github.com.helper ($uc/gitconfig) runs /gone/mise/gh, which is missing, so HTTPS to that host fails. Fix: cp " <<< "$out") $(grep -c '^CHECK: broken link ~/.local/bin/stale' <<< "$out")"
     check "update-check: a failed service and a .pacnew need a look" "1 1" \
         "$(grep -c '^CHECK: user service broken.service failed (systemctl --user status broken.service)' <<< "$out") $(grep -c 'pacman.conf.pacnew: a package.s new config waits' <<< "$out")"
     check "update-check: exit 1 and the count saved for the notice" "1 11" "$rc $(cat "$uc/state/update-check/open")"
