@@ -64,6 +64,11 @@ if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
     [[ -n $HYPRLAND_INSTANCE_SIGNATURE ]] && export HYPRLAND_INSTANCE_SIGNATURE || unset HYPRLAND_INSTANCE_SIGNATURE
 fi
 
+# tilde PATH: PATH with $HOME shown as ~ (not ${p/#$HOME/\~}: bash 3.2, which the macOS test runners use, keeps the
+# backslash).
+# shellcheck disable=SC2088 # a literal ~ for display, never expanded
+tilde() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s' "$1" ;; esac; }
+
 checks=0
 check() { echo "CHECK: $*"; checks=$((checks + 1)); }
 info() { echo "INFO:  $*"; }
@@ -188,11 +193,11 @@ omarchy_resets() {
         target="${bak%.bak.*}"
         found=1
         if grep -qxF "$target" <<< "$managed"; then
-            check "Omarchy replaced ${target/#"$HOME"/\~} (old copy ${bak##*/}): chezmoi manages it, so chezmoi diff ${target/#"$HOME"/\~} shows what goes back with chezmoi apply"
+            check "Omarchy replaced $(tilde "$target") (old copy ${bak##*/}): chezmoi manages it, so chezmoi diff $(tilde "$target") shows what goes back with chezmoi apply"
         elif grep -q '^-- >>> \|^# >>> ' "$bak" 2> /dev/null && ! grep -q '^-- >>> \|^# >>> ' "$target" 2> /dev/null; then
-            check "Omarchy replaced ${target/#"$HOME"/\~} and a guide's marked block went with it: setup-guides apply (old copy ${bak##*/})"
+            check "Omarchy replaced $(tilde "$target") and a guide's marked block went with it: setup-guides apply (old copy ${bak##*/})"
         else
-            info "Omarchy replaced ${target/#"$HOME"/\~} (old copy ${bak##*/}; diff the two to see what changed)"
+            info "Omarchy replaced $(tilde "$target") (old copy ${bak##*/}; diff the two to see what changed)"
         fi
     done < <(find "$CONFIG" -maxdepth 3 -name '*.bak.*' 2> /dev/null | sort)
     [[ $found == 0 ]] && ok "no config replaced by Omarchy since the last report"
@@ -234,7 +239,7 @@ dangling() {
     while IFS= read -r link; do
         [[ -z "$link" || -e "$link" ]] && continue
         found=1
-        check "broken link ${link/#"$HOME"/\~} -> $(readlink "$link")"
+        check "broken link $(tilde "$link") -> $(readlink "$link")"
     done < <(find "$HOME/.local/bin" "$CONFIG/omarchy/hooks" -type l 2> /dev/null)
     [[ $found == 0 ]] && ok "no git helper or link points at nothing"
 }
