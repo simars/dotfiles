@@ -3,13 +3,15 @@
 -- events. The backend is Superwhisper or Apple's dictation, read at each press from ~/.local/state/dictation/backend
 -- (`apple` or `superwhisper`; missing means Superwhisper when it is installed, else Apple), switched by
 -- ~/.local/bin/dictation-switch, which opens hammerspoon://dictation-changed so the menu bar item refreshes.
+-- Superwhisper is driven by its own links (superwhisper://record, /record/start, /record/stop) opened with `open -g`,
+-- so it stays in the background and types into the app that has the cursor. Its CLI (`superwhisper start`) runs a
+-- plain `open`, which brings Superwhisper to the front: the text then went to Superwhisper itself.
 -- Caps+Space is added to window_keys's Caps layer with its addKey.
 
 local M = {}
 
 local HOME = os.getenv("HOME") or ""
 local STATE = HOME .. "/.local/state/dictation/backend"
-local CLI = HOME .. "/.local/bin/superwhisper"
 local APP = "/Applications/superwhisper.app"
 local HOLD = 0.3
 local RIGHT_OPTION = 61
@@ -55,13 +57,12 @@ function M.mayArm(flags)
   return not (flags.ctrl or flags.cmd or flags.shift or flags.fn)
 end
 
--- argv lists for op = toggle|start|stop; Apple's is the single entry "menu" (see M.appleDictation).
-function M.commands(backend, op, hasCli)
+-- argv lists for op = toggle|start|stop; Apple's is the single entry "menu" (see M.appleDictation). -g: Superwhisper
+-- stays in the background (see the top).
+local SW_LINKS = { toggle = "superwhisper://record", start = "superwhisper://record/start", stop = "superwhisper://record/stop" }
+function M.commands(backend, op)
   if backend == "apple" then return { "menu" } end
-  if hasCli then
-    return { HOME .. "/.local/bin/superwhisper", op == "toggle" and "record" or op }
-  end
-  return { "/usr/bin/open", "-g", "superwhisper://record" }
+  return { "/usr/bin/open", "-g", SW_LINKS[op] or SW_LINKS.toggle }
 end
 
 local function fileExists(path)
@@ -106,12 +107,11 @@ end
 function M.run(op)
   local backend = M.backend()
   if backend == "apple" then return M.appleDictation(op) end
-  local hasCli = fileExists(CLI)
-  if not hasCli and not fileExists(APP .. "/Contents/Info.plist") then
+  if not fileExists(APP .. "/Contents/Info.plist") then
     hs.alert.show("Superwhisper is not installed")
     return
   end
-  local argv = M.commands(backend, op, hasCli)
+  local argv = M.commands(backend, op)
   local path = table.remove(argv, 1)
   hs.task.new(path, nil, argv):start()
 end

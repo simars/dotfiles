@@ -68,11 +68,13 @@ and apps whose config just changed and need a reload. Follow it until it says no
    - **Captures** need nothing set (cheatsheet: "Captures"): CleanShot X is reached through its links, and Caps+V is
      macOS's own recording. The first Caps+V (and Caps+C or Caps+X on a Mac without CleanShot) may ask to let
      Hammerspoon record the screen: allow it. Caps+X there needs `~/.local/bin/ocr-image`, which the apply builds (Xcode command line tools).
-   - **The Herdr app:** open it once so it writes `~/.config/herdr-app/keys.json`, then `chezmoi apply` that file
+   - **The Herdr app:** open it once and let it install herdr-core (`hc`, which runs its terminals; Homebrew has no
+     package for it, Omarchy's `herdr-core` package does) so it writes `~/.config/herdr-app/keys.json`, then `chezmoi apply` that file
      (chezmoi never creates it). The apply lists it while it is missing.
-6. **Dictation, if you use it:** (cheatsheet: "Dictation") open **Superwhisper** once (grant its permissions) and, in its
-   own settings, clear its keyboard shortcuts: Hammerspoon starts it (hold Right Option, Caps+Space). Install its CLI,
-   which Hammerspoon runs: `curl -fsSL https://superwhisper.com/install-cli.sh | SUPERWHISPER_BINDIR=$HOME/.local/bin bash`.
+6. **Dictation, if you use it:** (cheatsheet: "Dictation") open **Superwhisper** once and finish its setup (microphone
+   and Accessibility) and, in its own settings, clear its keyboard shortcuts (push to talk): Hammerspoon starts it (hold
+   Right Option, Caps+Space) with its `superwhisper://` links in the background, so the text goes where the cursor is.
+   Install its CLI, which brings the shared vocabulary in: `curl -fsSL https://superwhisper.com/install-cli.sh | SUPERWHISPER_BINDIR=$HOME/.local/bin bash`.
    Apple's dictation stays as macOS sets it up (Globe twice): nothing to do for it.
 7. **iTerm2, once:** the menu **iTerm2 > Install Claude Code Integration** (`~/install.sh` opens iTerm2 for it); choose **Mark Rewritable and Install**.
    Then quit and reopen iTerm2, so it loads the shared global settings (cheatsheet: "Same iTerm2 on Every Mac").

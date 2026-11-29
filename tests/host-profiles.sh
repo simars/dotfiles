@@ -1762,14 +1762,14 @@ EOF_LUA
     cmds() { "$lua_bin" - "$@" << 'EOF_LUA'
 hs = {}
 local M = dofile("dot_hammerspoon/dictation.lua")
-io.write(table.concat(M.commands(arg[1], arg[2], arg[3] == "true"), " "))
+io.write(table.concat(M.commands(arg[1], arg[2]), " "))
 EOF_LUA
     }
-    check "dictation commands: superwhisper CLI" "$HOME/.local/bin/superwhisper record|$HOME/.local/bin/superwhisper start|$HOME/.local/bin/superwhisper stop" \
-        "$(cmds superwhisper toggle true)|$(cmds superwhisper start true)|$(cmds superwhisper stop true)"
-    check "dictation commands: superwhisper without CLI uses the URL" "/usr/bin/open -g superwhisper://record|/usr/bin/open -g superwhisper://record|/usr/bin/open -g superwhisper://record" \
-        "$(cmds superwhisper toggle false)|$(cmds superwhisper start false)|$(cmds superwhisper stop false)"
-    check "dictation commands: apple is the menu action" "menu|menu|menu" "$(cmds apple toggle false)|$(cmds apple start true)|$(cmds apple stop false)"
+    check "dictation commands: Superwhisper's own links, opened in the background (-g), never its CLI (it brings the app forward)" \
+        "/usr/bin/open -g superwhisper://record|/usr/bin/open -g superwhisper://record/start|/usr/bin/open -g superwhisper://record/stop" \
+        "$(cmds superwhisper toggle)|$(cmds superwhisper start)|$(cmds superwhisper stop)"
+    check "dictation module never runs the Superwhisper CLI" "0" "$(grep -c 'local/bin/superwhisper' dot_hammerspoon/dictation.lua)"
+    check "dictation commands: apple is the menu action" "menu|menu|menu" "$(cmds apple toggle)|$(cmds apple start)|$(cmds apple stop)"
 fi
 # check_ocr_image (darwin): a note only when ocr-image is missing and CleanShot X (which reads text itself) is not there.
 render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_ocr_image() {/,/^}/p' > "$work/ocr-check.sh"
@@ -1885,6 +1885,7 @@ cat > "$dk/bin/defaults" << 'EOF_DEFAULTS'
 case "$3" in
     AppleSymbolicHotKeys) [ -e "$DK/hotkeys" ] && cat "$DK/hotkeys" || exit 1 ;;
     AppleFnUsageType) [ -e "$DK/fn" ] && cat "$DK/fn" || exit 1 ;;
+    completedOnboarding) [ "$2" = com.superduper.superwhisper ] && [ -e "$DK/onboarded" ] && echo 1 || exit 1 ;;
     *) exit 1 ;;
 esac
 EOF_DEFAULTS
@@ -1934,16 +1935,17 @@ EOF_HK
 dict() { DK="$dk" HOME="$dk/home" SUPERWHISPER_APP="$dk/app/superwhisper.app" PATH="$dk/bin:$PATH" bash -c 'note() { echo "NOTE: $1"; todo "$1"; }; todo() { echo "TODO: $1"; }; source "$0"; check_dictation' "$work/dict.sh" 2>&1 | paste -sd'|' -; }
 check "no Superwhisper, no Apple keys readable: only the info line, no to-do (Apple's dictation stays as macOS has it)" "INFO: Apple dictation keys: none detected" "$(dict)"
 mkdir -p "$dk/app/superwhisper.app"
-check "Superwhisper without CLI and settings: two notes (CLI install command, first launch)" "2 1 1" \
-    "$(dict | tr '|' '\n' | grep -c '^NOTE:') $(dict | grep -c 'install-cli.sh | SUPERWHISPER_BINDIR=\$HOME/.local/bin bash') $(dict | grep -c 'open Superwhisper once (permissions); in its settings clear its own keyboard shortcuts')"
-check "over SSH the missing settings file gives no to-do, only an info line" "0 1" \
-    "$(SSH_CONNECTION='1 2 3 4' dict | tr '|' '\n' | grep -c '^NOTE: open Superwhisper once') $(SSH_CONNECTION='1 2 3 4' dict | grep -c 'not checked over SSH')"
-check "over SSH the CLI note still appears (it is not under ~/Documents)" "1" "$(SSH_TTY=/dev/ttys001 dict | tr '|' '\n' | grep -c '^NOTE: Superwhisper is installed but its CLI')"
+check "Superwhisper without CLI and setup: two notes (CLI install command for the vocabulary, first launch)" "2 1 1 1" \
+    "$(dict | tr '|' '\n' | grep -c '^NOTE:') $(dict | grep -c 'install-cli.sh | SUPERWHISPER_BINDIR=\$HOME/.local/bin bash') $(dict | grep -c 'shared vocabulary') $(dict | grep -c 'open Superwhisper once and finish its setup (microphone and Accessibility permissions)')"
+check "over SSH the same notes (read from defaults, not ~/Documents)" "2" "$(SSH_CONNECTION='1 2 3 4' SSH_TTY=/dev/ttys001 dict | tr '|' '\n' | grep -c '^NOTE:')"
 printf '#!/bin/sh\n' > "$dk/home/.local/bin/superwhisper"; chmod +x "$dk/home/.local/bin/superwhisper"
-check "CLI present, settings missing: only the first-launch note" "1 0" \
+check "CLI present, setup not done: only the first-launch note" "1 0" \
     "$(dict | tr '|' '\n' | grep -c '^NOTE: open Superwhisper once') $(dict | grep -c 'install-cli.sh')"
 mkdir -p "$dk/home/Documents/superwhisper/settings"; echo '{}' > "$dk/home/Documents/superwhisper/settings/settings.json"
-check "CLI and settings present: no Superwhisper note" "0" "$(dict | tr '|' '\n' | grep -c '^NOTE:')"
+check "a settings file alone does not count as the setup done" "1" "$(dict | tr '|' '\n' | grep -c '^NOTE: open Superwhisper once')"
+touch "$dk/onboarded"
+check "CLI present and setup done (completedOnboarding = 1): no Superwhisper note" "0 1" \
+    "$(dict | tr '|' '\n' | grep -c '^NOTE:') $(dict | grep -c 'OK:   Superwhisper has been opened')"
 hotkeys 1 modifier 262144 4294705151
 check "Control twice only: reported, no to-do" "INFO: Apple dictation keys: Control twice|0" "$(dict | tr '|' '\n' | grep INFO)|$(dict | tr '|' '\n' | grep -c '^TODO:')"
 echo 3 > "$dk/fn"
@@ -2732,7 +2734,7 @@ ha="$work/ha"; mkdir -p "$ha/bin" "$ha/home" "$ha/nobundle" "$ha/empty"
 printf '#!/bin/sh\necho "herdr-app $HA_VERSION"\n' > "$ha/bin/herdr-app"; chmod +x "$ha/bin/herdr-app"
 ha_run() { HA_VERSION="$1" HOME="$ha/home" HERDR_APP_BUNDLE="$ha/nobundle/Herdr.app" PATH="$ha/bin:$PATH" bash -c 'note() { echo "NOTE: $1"; todo "$1"; }; todo() { echo "TODO: $1"; }; source "$0"; check_herdr_app_keys' "$work/hak.sh" 2>&1 | grep '^TODO' | paste -sd'|' -; }
 check "herdr app keys: no keys.json gives the open-the-app todo; first run records the version silently" "1 0.1.16" \
-    "$(ha_run 0.1.16 | grep -c 'open the Herdr app once, then chezmoi apply') $(cat "$ha/home/.local/state/chezmoi/herdr-app-keys-version")"
+    "$(ha_run 0.1.16 | grep -c 'open the Herdr app once (on a Mac it offers to install herdr-core, which runs its terminals: say yes), then chezmoi apply') $(cat "$ha/home/.local/state/chezmoi/herdr-app-keys-version")"
 mkdir -p "$ha/home/.config/herdr-app"; echo '{}' > "$ha/home/.config/herdr-app/keys.json"
 check "herdr app keys: same version, keys.json present: quiet" "" "$(ha_run 0.1.16)"
 check "herdr app keys: a new version gives one todo and is recorded" "1 0.1.17" \

@@ -319,8 +319,9 @@ check_launcher_apps() {
 check_launcher_apps
 {{ end -}}
 # Dictation (hold Right Option, Caps+Space; cheatsheet "Dictation (macOS and Omarchy)"): read-only. Superwhisper needs
-# its CLI (~/.local/bin/superwhisper, what Hammerspoon starts) and one first launch (permissions, its own shortcuts
-# cleared: Hammerspoon drives it). Apple's dictation stays as macOS has it: its keys are only reported (INFO), never
+# one first launch with its setup finished (permissions; its own shortcuts cleared: Hammerspoon drives it with its
+# superwhisper:// links), read from its defaults (completedOnboarding = 1), not a file: its folder can be anywhere and
+# ~/Documents may be blocked over SSH. Its CLI (~/.local/bin/superwhisper) brings the shared vocabulary in (run_after_94). Apple's dictation stays as macOS has it: its keys are only reported (INFO), never
 # changed and never a to-do (AGENTS.md 3.5): entry 164
 # of com.apple.symbolichotkeys holds the shortcut (modifier 262144 = Control twice, 8388608 = Globe/fn twice) and
 # AppleFnUsageType 3 means the Globe key starts dictation. Plain grep/sed/awk, tolerant of other output shapes.
@@ -330,15 +331,12 @@ check_dictation() {
         if [[ -x "$HOME/.local/bin/superwhisper" ]]; then
             echo "OK:   Superwhisper CLI (~/.local/bin/superwhisper)"
         else
-            note "Superwhisper is installed but its CLI is not, so hold Right Option and Caps+Space cannot start it. Fix: curl -fsSL https://superwhisper.com/install-cli.sh | SUPERWHISPER_BINDIR=\$HOME/.local/bin bash"
+            note "Superwhisper is installed but its CLI is not, so the shared vocabulary (~/guides/dictation) cannot reach it. Fix: curl -fsSL https://superwhisper.com/install-cli.sh | SUPERWHISPER_BINDIR=\$HOME/.local/bin bash"
         fi
-        if [[ -f "$HOME/Documents/superwhisper/settings/settings.json" ]]; then
-            echo "OK:   Superwhisper has been opened (settings exist)"
-        elif [[ -n "${SSH_CONNECTION:-}${SSH_TTY:-}" ]]; then
-            # macOS can block ~/Documents for an SSH session, so a missing file proves nothing here.
-            echo "INFO: Superwhisper's first launch not checked over SSH (~/Documents may be blocked)"
+        if [[ "$(defaults read com.superduper.superwhisper completedOnboarding 2> /dev/null)" == 1 ]]; then
+            echo "OK:   Superwhisper has been opened (its setup is done)"
         else
-            note "open Superwhisper once (permissions); in its settings clear its own keyboard shortcuts: Hammerspoon drives it (Option+Space belongs to Gemini/ChatGPT)"
+            note "open Superwhisper once and finish its setup (microphone and Accessibility permissions); in its settings clear its own keyboard shortcuts (push to talk): Hammerspoon drives it"
         fi
     fi
     # Real output: `164 = { enabled = 1; value = { parameters = ( 8388608, 4286578687 ); type = modifier; }; };`: the
@@ -491,7 +489,7 @@ check_herdr_app_keys() {
         return 0
     fi
     if [[ ! -f "$HOME/.config/herdr-app/keys.json" ]]; then
-        note "open the Herdr app once, then chezmoi apply (its keys): the app writes ~/.config/herdr-app/keys.json on first launch and chezmoi adds the shared chords to it"
+        note "open the Herdr app once (on a Mac it offers to install herdr-core, which runs its terminals: say yes), then chezmoi apply (its keys): the app writes ~/.config/herdr-app/keys.json on first launch and chezmoi adds the shared chords to it"
     fi
     [[ -n "$bin" ]] || return 0
     local limit=""
