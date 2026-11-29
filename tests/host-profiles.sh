@@ -161,7 +161,7 @@ for host in intel arch ubuntu debian; do
 done
 # Omarchy installs its listed packages with Omarchy's own commands only, never pacman directly.
 check "omarchy package script installs with omarchy pkg add" 1 "$(grep -c '^install_missing "pkg add" ' "$work/omarchy.packages")"
-check "omarchy package script installs AUR with omarchy pkg aur add" 1 "$(grep -c '^install_missing "pkg aur add" "antigravity-ide" "lunarvim-git" "waveterm-bin"$' "$work/omarchy.packages")"
+check "omarchy package script installs AUR with omarchy pkg aur add" 1 "$(grep -c '^install_missing "pkg aur add" "antigravity" "antigravity-ide" "lunarvim-git" "waveterm-bin"$' "$work/omarchy.packages")"
 check "omarchy package list leaves out bitwarden-cli (Node conflict)" 0 "$(grep -c 'bitwarden' "$work/omarchy.packages")"
 check "omarchy package script never calls pacman or yay" 0 "$(grep -cE 'pacman |yay ' "$work/omarchy.packages")"
 check "omarchy package script installs only from a terminal" 1 "$(grep -c '\[\[ -t 0 && -t 1 \]\]' "$work/omarchy.packages")"
@@ -2753,9 +2753,9 @@ check "herdr app keys: a bundle without a binary on PATH still gives the keys.js
     "$(HOME="$ha/home" HERDR_APP_BUNDLE="$ha/app/Herdr.app" PATH="$ha/empty" "$BASH" -c 'note() { echo "TODO: $1"; }; source "$0"; check_herdr_app_keys' "$work/hak.sh" 2>&1 | grep -c 'open the Herdr app once')"
 
 # Launcher apps (Caps+O): casks, and the read-only missing-app report on the Macs
-check "darwin casks include antigravity-ide and its cask_apps line" "1 1" \
-    "$(sed -n '/^casks = \[/,/^\]/p' .chezmoidata/packages.toml | grep -c '"antigravity-ide"') $(grep -c '^"antigravity-ide" = "Antigravity IDE.app"$' .chezmoidata/packages.toml)"
-check "omarchy AUR list includes antigravity-ide" 1 "$(render omarchy run_onchange_before_00_install_packages.sh.tmpl | grep -c '"antigravity-ide"')"
+check "darwin casks include antigravity (2.0) and antigravity-ide, each with its cask_apps line" "1 1 1 1" \
+    "$(sed -n '/^casks = \[/,/^\]/p' .chezmoidata/packages.toml | grep -c '"antigravity"') $(grep -c '^antigravity = "Antigravity.app"$' .chezmoidata/packages.toml) $(sed -n '/^casks = \[/,/^\]/p' .chezmoidata/packages.toml | grep -c '"antigravity-ide"') $(grep -c '^"antigravity-ide" = "Antigravity IDE.app"$' .chezmoidata/packages.toml)"
+check "omarchy AUR list includes antigravity and antigravity-ide" "1 1" "$(render omarchy run_onchange_before_00_install_packages.sh.tmpl | grep -c '"antigravity"') $(render omarchy run_onchange_before_00_install_packages.sh.tmpl | grep -c '"antigravity-ide"')"
 render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_launcher_apps() {/,/^}/p' > "$work/la.sh"
 check "darwin runs the launcher apps check; omarchy and Intel do not" "yes no no" \
     "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -q '^check_launcher_apps$' && echo yes || echo no) $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -q '^check_launcher_apps$' && echo yes || echo no) $(render intel run_after_99_assert_requirements.sh.tmpl | grep -q '^check_launcher_apps$' && echo yes || echo no)"

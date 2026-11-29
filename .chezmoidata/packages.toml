@@ -51,6 +51,7 @@ formulae = [
 casks = [
     "1password",
     "1password-cli",
+    "antigravity",
     "antigravity-ide",
     "claude",
     "cursor",
@@ -73,6 +74,7 @@ casks = [
 # brew bundle (.chezmoitemplates/adopt-casks.sh).
 [darwin.brew.cask_apps]
 "1password" = "1Password.app"
+antigravity = "Antigravity.app"
 "antigravity-ide" = "Antigravity IDE.app"
 claude = "Claude.app"
 cursor = "Cursor.app"
@@ -132,6 +134,7 @@ pacman = [
     "zsh-autosuggestions"
 ]
 aur = [
+    "antigravity",
     "antigravity-ide",
     "lunarvim-git",
     "waveterm-bin"
