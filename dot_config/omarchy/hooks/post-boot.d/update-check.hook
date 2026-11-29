@@ -1,0 +1,6 @@
+#!/bin/bash
+# Omarchy post-boot hook (chezmoi: dot_config/omarchy/hooks/post-boot.d/update-check.hook; Omarchy only). After the
+# restart an update often needs, Hyprland runs the new defaults: check again, but only when Omarchy's version or the
+# last package transaction changed since the last report. Silent otherwise; never fails.
+[[ -x $HOME/.local/bin/update-check ]] || exit 0
+"$HOME/.local/bin/update-check" --if-changed > /dev/null 2>&1 || true

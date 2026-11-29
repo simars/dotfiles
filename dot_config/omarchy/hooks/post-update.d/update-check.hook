@@ -1,0 +1,7 @@
+#!/bin/bash
+# Omarchy post-update hook (chezmoi: dot_config/omarchy/hooks/post-update.d/update-check.hook; Omarchy only). After
+# `omarchy update`: what the update changed that this setup cares about (update-check), printed at the end of the
+# update, with a desktop notification when anything needs a look. New terminals keep saying so until it is clear.
+# Never fails the update.
+[[ -x $HOME/.local/bin/update-check ]] || exit 0
+"$HOME/.local/bin/update-check" --hook || true

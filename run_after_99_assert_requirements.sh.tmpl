@@ -391,17 +391,29 @@ check_casks /Applications
 fi
 {{- end }}
 {{- end }}
-# gh clones over SSH (repositories store SSH URLs, CLAUDE.md 3.2a): set it when it is not, printing the command.
+# gh clones over SSH (repositories store SSH URLs, CLAUDE.md 3.2a): set it when it is not, printing the command. Both
+# the global value and github.com's own: `gh auth login` writes git_protocol for the host into hosts.yml, and that one
+# wins (`gh config get -h github.com` reads it, falling back to the global value).
 ensure_gh_ssh() {
-    if [[ "$(gh config get git_protocol 2> /dev/null)" == ssh ]]; then
+    local global host failed=0
+    global="$(gh config get git_protocol 2> /dev/null)"
+    host="$(gh config get -h github.com git_protocol 2> /dev/null)"
+    if [[ "$global" == ssh && "$host" == ssh ]]; then
         echo "OK:   gh clones over SSH"
         return 0
     fi
-    echo "\$ gh config set git_protocol ssh"
-    if gh config set git_protocol ssh > /dev/null 2>&1; then
+    if [[ "$global" != ssh ]]; then
+        echo "\$ gh config set git_protocol ssh"
+        gh config set git_protocol ssh > /dev/null 2>&1 || failed=1
+    fi
+    if [[ "$host" != ssh ]]; then
+        echo "\$ gh config set -h github.com git_protocol ssh"
+        gh config set -h github.com git_protocol ssh > /dev/null 2>&1 || failed=1
+    fi
+    if [[ $failed == 0 ]]; then
         echo "OK:   gh clones over SSH (set now)"
     else
-        note "gh clones over https, so new clones get https remotes. Fix: gh config set git_protocol ssh"
+        note "gh clones over https, so new clones get https remotes. Fix: gh config set git_protocol ssh && gh config set -h github.com git_protocol ssh"
     fi
 }
 if command -v gh &> /dev/null; then

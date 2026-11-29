@@ -2284,14 +2284,28 @@ check "omarchy requirement check reports missing listed packages" 1 "$(grep -c '
 # in a file.
 sed -n '/^ensure_gh_ssh() {/,/^}/p' "$work/omarchy.requirements" > "$work/gh_ssh.sh"
 mkdir -p "$work/ghs/bin"
-printf '#!/bin/sh\ncase "$1 $2" in "config get") cat "$GHS/proto" ;; "config set") echo "$4" > "$GHS/proto"; echo set >> "$GHS/log" ;; esac\n' > "$work/ghs/bin/gh"
+# The stub keeps the global value in proto and github.com's in hproto (get -h falls back to proto, as gh does).
+cat > "$work/ghs/bin/gh" << 'EOF_GH'
+#!/bin/sh
+case "$1 $2 $3" in
+    "config get -h") cat "$GHS/hproto" 2> /dev/null || cat "$GHS/proto" ;;
+    "config set -h") echo "$6" > "$GHS/hproto"; echo "set-host" >> "$GHS/log" ;;
+    "config get git_protocol") cat "$GHS/proto" ;;
+    "config set git_protocol") echo "$4" > "$GHS/proto"; echo "set" >> "$GHS/log" ;;
+esac
+EOF_GH
 chmod +x "$work/ghs/bin/gh"
 gh_ssh() { GHS="$work/ghs" PATH="$work/ghs/bin:$PATH" bash -c 'note() { echo "NOTE: $1"; }; source "$0"; ensure_gh_ssh' "$work/gh_ssh.sh" 2>&1 | paste -sd'|' -; }
-echo https > "$work/ghs/proto"; rm -f "$work/ghs/log"
-check "gh on https: the apply sets SSH, printing the command" '$ gh config set git_protocol ssh|OK:   gh clones over SSH (set now)|ssh|set' \
-    "$(gh_ssh)|$(cat "$work/ghs/proto")|$(cat "$work/ghs/log")"
+echo https > "$work/ghs/proto"; rm -f "$work/ghs/log" "$work/ghs/hproto"
+check "gh on https everywhere: the apply sets both, printing the commands" \
+    '$ gh config set git_protocol ssh|$ gh config set -h github.com git_protocol ssh|OK:   gh clones over SSH (set now)|ssh ssh|set set-host' \
+    "$(gh_ssh)|$(cat "$work/ghs/proto") $(cat "$work/ghs/hproto")|$(paste -sd' ' "$work/ghs/log")"
 rm -f "$work/ghs/log"
 check "gh already on SSH: nothing set" "OK:   gh clones over SSH|no-set" "$(gh_ssh)|$([[ -e "$work/ghs/log" ]] && echo set || echo no-set)"
+echo ssh > "$work/ghs/proto"; echo https > "$work/ghs/hproto"; rm -f "$work/ghs/log"
+check "global ssh but github.com's own https (what gh auth login writes): only the host value is set" \
+    '$ gh config set -h github.com git_protocol ssh|OK:   gh clones over SSH (set now)|ssh|set-host' \
+    "$(gh_ssh)|$(cat "$work/ghs/hproto")|$(paste -sd' ' "$work/ghs/log")"
 check "darwin requirement check uses the same gh step" 1 "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -c '^ensure_gh_ssh() {')"
 # Ghostty's terminal leader on Omarchy needs Super+B free in Hyprland: the check warns when a SUPER-only B bind appears.
 sed -n '/^check_super_b() {/,/^}/p' "$work/omarchy.requirements" > "$work/super_b.sh"
@@ -2822,6 +2836,132 @@ check "dotfiles-behind: another fetch running is left alone" "another fetch is r
     "$(mkdir "$db/state/dotfiles-behind/lock"; db_run --fetch | grep -o 'another fetch is running'; rm -rf "$db/state/dotfiles-behind/lock")"
 check "dotfiles-behind: a fetch never removes a lock that is not its own" yes \
     "$(mkdir -p "$db/state/dotfiles-behind/lock"; echo 999999 > "$db/state/dotfiles-behind/lock/pid"; db_run --fetch > /dev/null; [[ -d "$db/state/dotfiles-behind/lock" ]] && echo yes; rm -rf "$db/state/dotfiles-behind/lock")"
+
+# update-check (Omarchy only): one report after an Omarchy update. Every program it calls is a stand-in in a scratch
+# folder (setup-guides, hyprctl, chezmoi, systemctl, omarchy, notify-send); git reads a scratch global config.
+for host in darwin intel arch ubuntu; do
+    check "$host has no update-check or Omarchy hooks" "no no no" \
+        "$(manages "$host" .local/bin/update-check) $(manages "$host" .config/omarchy/hooks/post-update.d/update-check.hook) $(manages "$host" .config/omarchy/hooks/post-boot.d/update-check.hook)"
+done
+check "omarchy manages update-check and its post-update and post-boot hooks" "yes yes yes" \
+    "$(manages omarchy .local/bin/update-check) $(manages omarchy .config/omarchy/hooks/post-update.d/update-check.hook) $(manages omarchy .config/omarchy/hooks/post-boot.d/update-check.hook)"
+check "the post-update hook runs update-check --hook, the post-boot one --if-changed, and neither can fail" "1 1 2" \
+    "$(grep -c 'update-check" --hook || true$' dot_config/omarchy/hooks/post-update.d/update-check.hook) $(grep -c 'update-check" --if-changed > /dev/null 2>&1 || true$' dot_config/omarchy/hooks/post-boot.d/update-check.hook) $(cat dot_config/omarchy/hooks/*/update-check.hook | grep -c '^\[\[ -x \$HOME/.local/bin/update-check \]\] || exit 0$')"
+check "only Omarchy's zshrc shows the update-check line" "1 0" \
+    "$(render omarchy dot_zshrc.tmpl | grep -c '^    update-check --notice$') $(render darwin dot_zshrc.tmpl | grep -c 'update-check')"
+if command -v jq > /dev/null 2>&1; then
+    uc="$work/uc"
+    mkdir -p "$uc/bin" "$uc/home/.local/bin" "$uc/home/.config/hypr" "$uc/omarchy/default/hypr/bindings" "$uc/etc" "$uc/src" "$uc/state"
+    cat > "$uc/bin/setup-guides" << 'EOF_UC'
+#!/bin/sh
+cat "$UC/guides"
+EOF_UC
+    cat > "$uc/bin/hyprctl" << 'EOF_UC'
+#!/bin/sh
+case "$1" in configerrors) cat "$UC/errors" ;; binds) cat "$UC/binds.json" ;; esac
+EOF_UC
+    cat > "$uc/bin/chezmoi" << 'EOF_UC'
+#!/bin/sh
+case "$1" in
+    status) cat "$UC/status" ;;
+    managed) cat "$UC/managed" ;;
+    source-path) echo "$UC/src" ;;
+    execute-template) cat ;;
+esac
+EOF_UC
+    cat > "$uc/bin/systemctl" << 'EOF_UC'
+#!/bin/sh
+if [ "$1" = --user ]; then cat "$UC/failed-user" 2> /dev/null; else cat "$UC/failed-system" 2> /dev/null; fi
+EOF_UC
+    printf '#!/bin/sh\necho 4.6.0-1\n' > "$uc/bin/omarchy"
+    printf '#!/bin/sh\necho "$*" >> "$UC/notified"\n' > "$uc/bin/notify-send"
+    chmod +x "$uc/bin/"*
+    # Our block (two keys, one sharing Omarchy's description) and Omarchy's defaults.
+    cat > "$uc/home/.config/hypr/bindings.lua" << 'EOF_UC'
+-- >>> desktop-keys (test)
+do
+  local prefix = "SUPER + CTRL + ALT + "
+  rebind(prefix .. "SHIFT + C", "Desktop keys: screenshot of the full screen", "shot")
+  hl.unbind(table.concat(chord, " + "))
+  o.rebind("SUPER + SHIFT + V", "Clipboard manager", { panel = "clip" })
+  for n = 1, 9 do rebind(prefix .. key, "Window keys: workspace " .. n, o.workspaces.focus(n)) end
+end
+-- <<< desktop-keys
+EOF_UC
+    cat > "$uc/omarchy/default/hypr/bindings/utilities.lua" << 'EOF_UC'
+o.bind("SUPER + SHIFT + CTRL + ALT + C", "Screenrecording with no audio", "omarchy-capture-screenrecording")
+o.bind("SUPER + CTRL + V", "Clipboard manager", { panel = "omarchy.clipboard" })
+EOF_UC
+    # Live binds: ours on Caps+Shift+C (Omarchy's removed), Omarchy's own Clipboard manager on Super+Ctrl+V, and a
+    # workspace key (key code) of ours.
+    uc_binds() { printf '%s' "[{\"modmask\":77,\"key\":\"C\",\"keycode\":0,\"release\":false,\"mouse\":false,\"submap\":\"\",\"description\":\"Desktop keys: screenshot of the full screen\"},{\"modmask\":68,\"key\":\"V\",\"keycode\":0,\"release\":false,\"mouse\":false,\"submap\":\"\",\"description\":\"Clipboard manager\"},{\"modmask\":76,\"key\":\"\",\"keycode\":10,\"release\":false,\"mouse\":false,\"submap\":\"\",\"description\":\"Window keys: workspace 1\"}$1]" > "$uc/binds.json"; }
+    uc_clean() {
+        printf '  zsh   VERDICT: ACTIVE. New terminals open zsh.\n  desktop-keys   VERDICT: ACTIVE.\n' > "$uc/guides"
+        : > "$uc/errors"; : > "$uc/status"; : > "$uc/failed-system"; : > "$uc/failed-user"; rm -f "$uc/notified"
+        printf '%s\n' "$uc/home/.config/hypr/bindings.lua" > "$uc/managed"
+        printf '[credential "https://github.com"]\n\thelper =\n\thelper = !gh auth git-credential\n' > "$uc/gitconfig"
+        rm -f "$uc/src/run_after_95_omarchy_stock_drift.sh.tmpl" "$uc/etc/"* "$uc/home/.local/bin/"* "$uc/home/.config/hypr/"*.bak.*
+        uc_binds ""
+    }
+    uc_run() { UC="$uc" HOME="$uc/home" PATH="$uc/bin:$PATH" XDG_STATE_HOME="$uc/state" XDG_CONFIG_HOME="$uc/home/.config" \
+        OMARCHY_PATH="$uc/omarchy" UPDATE_CHECK_BINDINGS="$uc/home/.config/hypr/bindings.lua" UPDATE_CHECK_ETC="$uc/etc" \
+        UPDATE_CHECK_PACMAN_LOG="$uc/pacman.log" GIT_CONFIG_GLOBAL="$uc/gitconfig" HYPRLAND_INSTANCE_SIGNATURE="${UC_HYPR-test}" \
+        bash dot_local/bin/executable_update-check "$@" 2>&1; }
+    uc_clean; rm -rf "$uc/state"
+    echo '[2026-11-29T01:03:19-0500] [ALPM] transaction completed' > "$uc/pacman.log"
+    out="$(uc_run)"; rc=$?
+    check "update-check, nothing wrong: exit 0, nothing to look at, the notice silent" "0 0 1 0 " \
+        "$rc $(grep -c '^CHECK:' <<< "$out") $(grep -c '^==> Nothing to look at.$' <<< "$out") $(cat "$uc/state/update-check/open") $(uc_run --notice)"
+    check "update-check: the Omarchy default our key replaces is INFO the first time; Omarchy's own bind sharing our description is not reported" "1 0" \
+        "$(grep -c '^INFO:  SUPER SHIFT CTRL ALT + C: ours (Desktop keys: screenshot of the full screen) replaces Omarchy.s default "Screenrecording with no audio"$' <<< "$out") $(grep -c 'Clipboard manager' <<< "$out")"
+    echo 'o.bind("SUPER + CTRL + ALT + code:10", "Omarchy thing", "x")' >> "$uc/omarchy/default/hypr/bindings/utilities.lua"
+    out="$(uc_run)"
+    check "update-check: an Omarchy default newly under one of our keys (a key code here) needs a look" 1 \
+        "$(grep -c '^CHECK: new since the last report: SUPER CTRL ALT + code:10: ours (Window keys: workspace 1) replaces Omarchy.s default "Omarchy thing"' <<< "$out")"
+    out="$(uc_run)"
+    check "update-check: once reported, it is INFO" "0 1" "$(grep -c '^CHECK: new since' <<< "$out") $(grep -c '^INFO:  SUPER CTRL ALT + code:10' <<< "$out")"
+    sed -i '$d' "$uc/omarchy/default/hypr/bindings/utilities.lua"
+    uc_clean
+    printf '  zsh   VERDICT: ACTIVE, REVIEW DRIFT. Mirror it.\n  desktop-keys   VERDICT: CONFLICT. Something else.\n' > "$uc/guides"
+    echo 'error at line 3' > "$uc/errors"
+    uc_binds ',{"modmask":77,"key":"C","keycode":0,"release":false,"mouse":false,"submap":"","description":"Screenrecording with no audio"}'
+    printf 'MM .config/herdr/config.toml\n M .config/fine.toml\n' > "$uc/status"
+    printf '%s\n' "$uc/home/.config/hypr/bindings.lua" > "$uc/managed"
+    now=$(date +%s); cp "$uc/home/.config/hypr/bindings.lua" "$uc/home/.config/hypr/bindings.lua.bak.$((now + 5))"
+    printf '[credential "https://github.com"]\n\thelper =\n\thelper = !/gone/mise/gh auth git-credential\n' > "$uc/gitconfig"
+    ln -sfn "$uc/nowhere" "$uc/home/.local/bin/stale"
+    echo 'broken.service loaded failed failed Broken' > "$uc/failed-user"
+    touch "$uc/etc/pacman.conf.pacnew"
+    printf '#!/bin/sh\necho "NOTE: Omarchy'"'"'s stock herdr config changed since it was last taken over. Merge"\necho "OK:   Omarchy'"'"'s stock tmux config is unchanged"\n' > "$uc/src/run_after_95_omarchy_stock_drift.sh.tmpl"
+    out="$(uc_run)"; rc=$?
+    check "update-check: guides not active (zsh drift, a conflict) need a look" 2 "$(grep -c '^CHECK: guide \(zsh\|desktop-keys\): ' <<< "$out")"
+    check "update-check: Hyprland config errors and a key of ours bound twice need a look" "1 1" \
+        "$(grep -c '^CHECK: Hyprland config errors' <<< "$out") $(grep -c '^CHECK: SUPER SHIFT CTRL ALT + C runs more than one action: ' <<< "$out")"
+    check "update-check: a config Omarchy replaced, which chezmoi manages, names chezmoi diff, with a ~ path" 1 \
+        "$(grep -c '^CHECK: Omarchy replaced ~/.config/hypr/bindings.lua (old copy bindings.lua.bak.[0-9]*): chezmoi manages it' <<< "$out")"
+    check "update-check: a file changed outside chezmoi needs a look; one only waiting for an apply does not" "1 0" \
+        "$(grep -c '^CHECK: changed outside chezmoi: ~/.config/herdr/config.toml' <<< "$out") $(grep -c 'fine.toml' <<< "$out")"
+    check "update-check: a changed Omarchy stock file needs a look" 1 "$(grep -c "^CHECK: Omarchy's stock herdr config changed: merge it" <<< "$out")"
+    check "update-check: a git helper and a link that point at nothing need a look" "1 1" \
+        "$(grep -c '^CHECK: git credential.https://github.com.helper runs /gone/mise/gh, which is gone' <<< "$out") $(grep -c '^CHECK: broken link ~/.local/bin/stale' <<< "$out")"
+    check "update-check: a failed service and a .pacnew need a look" "1 1" \
+        "$(grep -c '^CHECK: user service broken.service failed (systemctl --user status broken.service)' <<< "$out") $(grep -c 'pacman.conf.pacnew: a package.s new config waits' <<< "$out")"
+    check "update-check: exit 1 and the count saved for the notice" "1 11" "$rc $(cat "$uc/state/update-check/open")"
+    check "update-check --notice: one line with the count" \
+        "update-check: 11 thing(s) to look at since the last Omarchy update; run update-check (it clears once fixed)" "$(uc_run --notice)"
+    rm -f "$uc/notified"; uc_run --hook > /dev/null; rc=$?
+    check "update-check --hook: never fails, and notifies when anything needs a look" "0 1" "$rc $(grep -c 'thing(s) to look at' "$uc/notified")"
+    uc_clean; uc_run > /dev/null
+    check "update-check after fixing: the notice goes" "" "$(uc_run --notice)"
+    rm -f "$uc/state/update-check/report"
+    check "update-check --if-changed: nothing when Omarchy and its packages are as at the last report" "no" \
+        "$(uc_run --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)"
+    echo '[2026-11-30T09:00:00-0500] [ALPM] transaction completed' >> "$uc/pacman.log"
+    check "update-check --if-changed: runs after a new package transaction" "yes" \
+        "$(uc_run --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)"
+    check "update-check without Hyprland: key checks skipped, said so" 1 \
+        "$(UC_HYPR='' XDG_RUNTIME_DIR="$uc/none" uc_run | grep -c '^INFO:  Hyprland is not running here; key checks skipped$')"
+fi
 
 echo "$pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

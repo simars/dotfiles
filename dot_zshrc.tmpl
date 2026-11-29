@@ -221,6 +221,19 @@ if command -v starship &> /dev/null; then
     # Cheatsheet: "Which Machine Am I On".
     [[ -n "${SSH_CONNECTION:-}" ]] && command -v host-label > /dev/null && RPROMPT="%F{magenta}[$(host-label)]%f"
 fi
+{{- if eq (dig "osRelease" "id" "" .chezmoi) "omarchy" }}
+
+# Omarchy's agent-account launchers (claude, codex) first on PATH, as its bash does after every mise PATH update
+# (default/bash/init, omarchy 4.6), so they start with the account its agents panel picked. A launcher steps aside when
+# CLAUDE_CONFIG_DIR or CODEX_HOME is already set (claude-a). Runs after mise's and Starship's precmd, keeping $?.
+_omarchy_agent_accounts_first() {
+    local rc=$? dir=$HOME/.local/share/omarchy/agent-accounts/bin
+    [[ -d $dir && ${path[1]} != "$dir" ]] && path=("$dir" ${path:#$dir})
+    return $rc
+}
+_omarchy_agent_accounts_first
+precmd_functions+=(_omarchy_agent_accounts_first)
+{{- end }}
 
 # 8. Sourcing Local Files & Secrets (if present)
 if [[ -f "$HOME/.aliases" ]]; then
@@ -338,6 +351,14 @@ if [[ -o interactive ]] && (( $+commands[dotfiles-behind] )); then
     dotfiles-behind
     dotfiles-behind --fetch-if-stale < /dev/null > /dev/null 2>&1 &!
 fi
+{{- if eq (dig "osRelease" "id" "" .chezmoi) "omarchy" }}
+# 9d. After an Omarchy update (~/.local/bin/update-check, run by Omarchy's post-update and post-boot hooks): one line
+# while its last report has something to look at, so a missed notification is not a missed problem. Instant (reads
+# the saved report). Cheatsheet: "After an Omarchy Update".
+if [[ -o interactive ]] && (( $+commands[update-check] )); then
+    update-check --notice
+fi
+{{- end }}
 
 # 10. Aliases are for interactive shells. Claude Code sources this file in a non-interactive shell and replays every
 # alias into each command it runs, where an alias also blocks a function of the same name (`g() { ...; }` fails to

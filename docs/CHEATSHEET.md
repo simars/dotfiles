@@ -148,7 +148,7 @@ On the Macs (and any host without Omarchy) `~/.zshrc` loads `~/.config/zsh/share
 | `Ctrl + Alt + F` | fzf over files (with `fd`); a token ending in `/` searches that folder. Pastes the pick. |
 | `Ctrl + Alt + L` | fzf over `git log`; pastes the chosen commit hashes. |
 | `Ctrl + Alt + V` | fzf over shell variables; pastes the name. |
-| `cx` / `c` / `cy` | Claude Code (auto permission mode) / opencode / codex |
+| `cx` / `c` / `cy` / `ca` | Claude Code (auto permission mode) / opencode / codex / Antigravity CLI (`agy`, no permission prompts; Omarchy 4.6) |
 | `t` / `h` | `tmux attach` or a new `Work` session / `herdr` |
 | `tdl c [cx]`, `tdlm c`, `tds`, `tsl 4 <cmd>` | tmux layouts: editor, AI and terminal panes; one such window per subfolder; editor, diff watch, terminal and opencode; the same command in N panes |
 | `hdl`, `hdlm`, `hds`, `hsl` | the same layouts in herdr |
@@ -393,7 +393,7 @@ Common Zsh Git aliases and customized Git config aliases:
 | `git pf` | `git push --force-with-lease` | Push safely with lease verification to avoid overwriting teammate commits. |
 | `git st` | `git status` | Native Git status alias. |
 | `git clone git@github.com:<owner>/<repo>.git` | Clone over SSH | Git rewrites no URLs, so an `https://` clone stays HTTPS: fine for public repositories, but private ones then ask for a token. Clone your own and work repositories with the SSH URL. |
-| `gh config set git_protocol ssh` | Set by every apply when it is not | Makes `gh repo clone` store SSH URLs. Check with `gh config get git_protocol`. |
+| `gh config set git_protocol ssh` | Set by every apply when it is not, globally and for github.com (`-h github.com`: `gh auth login` writes its own value, which wins) | Makes `gh repo clone` store SSH URLs. Check with `gh config get -h github.com git_protocol`. |
 | `git remote set-url origin git@github.com:<owner>/<repo>.git` | Move a clone to SSH | For an existing clone whose `git config --get remote.origin.url` starts with `https://github.com/`. |
 | `git branches` | `git for-each-ref ...` | View branches formatted with relative commit age, author, and branch name. |
 
@@ -503,6 +503,22 @@ links, Claude Code, ai-tooling, `gh` login, remote access, power; it asks). Ever
 safe to run again. Then yours: sign-ins, Tailscale, Hammerspoon's permission, iTerm2's Claude Code integration, Screen
 Sharing control, a log out (`docs/NEW_MACHINE.md`, section A).
 
+### After an Omarchy Update
+`omarchy update` runs `update-check` at its end (Omarchy's post-update hook, managed by chezmoi on Omarchy), and again after the next restart (post-boot hook, only when Omarchy's version or packages changed). It reports in one place what the update changed that this setup cares about; until that report is clear, every new terminal says `update-check: N thing(s) to look at ...`, so a missed notification is not a missed problem.
+
+| `update-check` reports | Means | Usual fix |
+| :--- | :--- | :--- |
+| `guide NAME: ...` | a guide is no longer active (Omarchy rewrote a file it marks, or a key clashes) | `cd ~/guides/omarchy/NAME && ./status.sh`, then `./apply.sh` (or `setup-guides apply`) |
+| `... runs more than one action` | a key of ours is also bound by something else, and Hyprland runs both | re-run the guide's `apply.sh`: its keys replace whatever else has the chord |
+| `new since the last report: ... replaces Omarchy's default` | an Omarchy update bound one of our keys; ours wins (INFO from then on) | keep ours, or give the key back (the guide's README) |
+| `Omarchy replaced ~/.config/...` | an Omarchy migration reset a config (old copy kept as `NAME.bak.<epoch>`) | chezmoi-managed: `chezmoi apply`; a guide's block: `setup-guides apply`; else compare the two |
+| `changed outside chezmoi` | a file chezmoi manages was rewritten (by Omarchy or the app) | `chezmoi diff FILE`, then `chezmoi apply FILE` |
+| `Omarchy's stock ... changed` | a file the shared tmux, Herdr or shell configs were merged from changed | merge it into the chezmoi source, refresh `docs/omarchy-stock/` |
+| `git ... runs ..., which is gone` / `broken link` | a helper or link points at a program that moved (a mise tool that became a package) | point it at the program on `PATH` |
+| failed service, `.pacnew` | as it says | `systemctl status`, `sudo pacdiff` |
+
+Run `update-check` again after fixing; `update-check -v` prints each command it runs (all read-only). Keys our guides bind replace an Omarchy default on the same chord instead of both firing (`~/guides/omarchy/lib/rebind.lua`: `hl.unbind` matches the key text literally, so every modifier order is unbound).
+
 ### New Omarchy Machine (one command)
 From a terminal on a fresh Omarchy, signed in as yourself:
 
@@ -537,7 +553,7 @@ Listed in `.chezmoidata/omarchy.toml`; `chezmoi apply` on Omarchy does what it c
 Plugin settings stay per machine: `~/.config/omarchy/monitor-layout.json` (your monitors), `~/.config/omarchy-drawing-tablet/tablets.json` (tablet to screen), `~/.config/omarchy/sandman.json`. Update plugins with `omarchy plugin update`. On a new machine, `setup-guides` first asks for `~/.cfg` and prints the clone command.
 
 ### mise on Omarchy
-Omarchy ships its tools (node `latest`, the agent CLIs, `uv`) in `/etc/mise/conf.d/` and owns `~/.config/mise/config.toml`; chezmoi never touches either. Whether mise there also follows projects' own version files is one switch, `omarchy_mise_project_settings` in `.chezmoidata/omarchy.toml`:
+Omarchy owns `/etc/mise/conf.d/` and `~/.config/mise/config.toml`; chezmoi never touches either. Since omarchy 4.6 it declares no mise tools there: the agent CLIs (`claude`, `codex`, `copilot`, `agy`, `opencode`, `cursor-agent`), `gh`, `uv` and `nodejs` are packages, and mise keeps only the runtimes set up from Install > Development (`go`, `node` here). Whether mise there also follows projects' own version files is one switch, `omarchy_mise_project_settings` in `.chezmoidata/omarchy.toml`:
 
 | | **A** (`false`) | **B** (`true`, current) |
 | :--- | :--- | :--- |
