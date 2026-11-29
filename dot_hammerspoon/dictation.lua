@@ -100,7 +100,7 @@ function M.appleDictation(op)
     local path = findItem(app, op == "stop" and APPLE_STOP or APPLE_START)
     ok = path and app:selectMenuItem(path) or false
   end
-  if not ok then hs.alert.show("Apple dictation: press Control twice") end
+  if not ok then hs.alert.show("Apple dictation: use its own key (System Settings > Keyboard > Dictation)") end
 end
 
 function M.run(op)

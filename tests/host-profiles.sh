@@ -1562,8 +1562,8 @@ done
 check "init.lua loads capture_keys right after the window keys, inside a pcall that alerts" \
     'require("window_keys").start()|local capturesOk, capturesErr = pcall(function() require("capture_keys").start() end)|if not capturesOk then hs.alert.show("capture_keys failed: " .. tostring(capturesErr)) end' \
     "$(grep -A3 -xF 'require("window_keys").start()' dot_hammerspoon/init.lua | grep -v '^--' | paste -sd'|' -)"
-check "the darwin requirement check has the CleanShot record-shortcut check; Omarchy's does not" "yes no" \
-    "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -q '^check_cleanshot() {' && echo yes || echo no) $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -q 'check_cleanshot' && echo yes || echo no)"
+check "no host checks CleanShot's settings any more (Caps+V is macOS's own recording)" "0 0" \
+    "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -c 'check_cleanshot') $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -c 'check_cleanshot')"
 if [[ -n "$luac_bin" ]]; then
     check "capture keys compile" ok "$("$luac_bin" -p dot_hammerspoon/capture_keys.lua 2>&1 && echo ok)"
 fi
@@ -1580,32 +1580,46 @@ for _, id in ipairs(ids) do out[#out + 1] = id .. "=" .. actions[id].kind .. ":"
 io.write(table.concat(out, "|"))
 EOF_LUA
     }
-    check "capture keys with CleanShot: its URLs, V presses its own shortcut, P is the colour panel" \
-        "c=url:cleanshot://capture-area|m=url:cleanshot://all-in-one|p=color:|shift+c=url:cleanshot://capture-fullscreen|v=post:v|x=url:cleanshot://capture-text" "$(cap_actions true)"
-    check "capture keys without CleanShot: macOS's own tools, or an alert that says what is missing" \
-        "c=cmd:/usr/sbin/screencapture -i -c|m=cmd:/usr/bin/open -a Screenshot|p=color:|shift+c=cmd:/usr/sbin/screencapture -c|v=alert:Screen recording: use Cmd+Shift+5 (CleanShot X not installed)|x=alert:Text from screen needs CleanShot X" "$(cap_actions false)"
-    # M.start registers the six ids, V without a Hammerspoon hotkey; M.run opens URLs with /usr/bin/open -g (no shell),
-    # copies the picked colour as #RRGGBB.
+    check "capture keys with CleanShot: its URLs, V is macOS's recording toolbar, P is the colour panel" \
+        "c=url:cleanshot://capture-area|m=url:cleanshot://all-in-one|p=color:|shift+c=url:cleanshot://capture-fullscreen|v=record:/usr/sbin/screencapture -i -U -J video|x=url:cleanshot://capture-text" "$(cap_actions true)"
+    check "capture keys without CleanShot: macOS's own tools; X is screen-text" \
+        "c=cmd:/usr/sbin/screencapture -i -c|m=cmd:/usr/bin/open -a Screenshot|p=color:|shift+c=cmd:/usr/sbin/screencapture -c|v=record:/usr/sbin/screencapture -i -U -J video|x=text:$HOME/.local/bin/screen-text" "$(cap_actions false)"
+    # M.start registers the six ids, each with its prefix hotkey too; M.run opens URLs with /usr/bin/open -g (no shell),
+    # starts the recording toolbar and stops it with Cmd+Ctrl+Esc while its task runs, runs screen-text and shows its
+    # last line, copies the picked colour as #RRGGBB.
     cap_run() { "$lua_bin" - "$1" << 'EOF_LUA'
 local mode, out = arg[1], {}
 local added = {}
 package.loaded.window_keys = {
-  addKey = function(key, shift, fn, opts) added[#added + 1] = (shift and "shift+" or "") .. key .. (opts and opts.hotkey == false and "(caps only)" or "") return true end,
-  postPrefixKey = function(k) out[#out + 1] = "post " .. k end,
+  addKey = function(key, shift, fn, opts)
+    local caps = opts and opts.hotkey == false
+    if arg[1] == "start-taken" and key == "v" and not caps then return nil, "hotkey could not be enabled" end
+    added[#added + 1] = (shift and "shift+" or "") .. key .. (caps and "(caps only)" or "")
+    return true
+  end,
+  postKey = function(mods, k) out[#out + 1] = "post " .. table.concat(mods, "+") .. "+" .. k end,
 }
-local installed = mode ~= "run-plain"
+local installed = mode ~= "run-plain" and mode ~= "run-text"
 local colorCb
+local tasks = {}
 hs = {
   application = { pathForBundleID = function(id) return installed and id == "pl.maketheweb.cleanshotx" and "/Applications/CleanShot X.app" or nil end },
-  task = { new = function(path, _, args) return { start = function() out[#out + 1] = path .. " " .. table.concat(args, " ") end } end },
+  task = { new = function(path, cb, args)
+    local t = { running = false }
+    function t:start() out[#out + 1] = path .. " " .. table.concat(args, " ") self.running = true return self end
+    function t:isRunning() return self.running end
+    function t:finish(code, so, se) self.running = false if cb then cb(code, so, se) end end
+    tasks[#tasks + 1] = t
+    return t
+  end },
   alert = { show = function(m) out[#out + 1] = "alert " .. m end },
   pasteboard = { setContents = function(c) out[#out + 1] = "clip " .. c end },
   dialog = { color = { callback = function(fn) colorCb = fn end, show = function() out[#out + 1] = "panel" end } },
 }
 local M = dofile("dot_hammerspoon/capture_keys.lua")
-if mode == "start" then
+if mode == "start" or mode == "start-taken" then
   M.start()
-  io.write(table.concat(added, " "))
+  io.write(table.concat(added, " ") .. (out[1] and " | " .. table.concat(out, " | ") or ""))
   return
 end
 if mode == "run-color" then
@@ -1615,17 +1629,46 @@ if mode == "run-color" then
 elseif mode == "run-color-bad" then
   M.run("p")
   colorCb({ white = 1 }, true)
+elseif mode == "run-record" then
+  M.run("v")                 -- opens the toolbar
+  M.run("v")                 -- its task still runs (recording): stop key
+  tasks[1]:finish(0, "", "") -- the recording ended
+  M.run("v")                 -- a new toolbar
+  M.run("v")                 -- stop key
+  tasks[2]:finish(1, "", "screencapture: cannot record\n")  -- a failure is named
+elseif mode == "run-record-late" then
+  M.run("v") tasks[1].running = false  -- the first task ends ...
+  M.run("v")                           -- ... a second toolbar starts ...
+  tasks[1]:finish(0, "", "")           -- ... then the first one's callback arrives late
+  M.run("v")                           -- still the second one's stop key
+elseif mode == "run-text" then
+  local results = { { 0, "+ screencapture -i -x a.png\nCopied 12 characters\n", "" },
+    { 0, "+ screencapture -i -x a.png\nCancelled\n", "" }, { 1, "+ text=$(ocr-image a.png)\n", "ocr-image: cannot read a.png\n" } }
+  for i, r in ipairs(results) do
+    M.run("x")
+    if tasks[i] then tasks[i]:finish(r[1], r[2], r[3]) end
+  end
 else
   M.run("c") M.run("v") M.run("x")
 end
 io.write(table.concat(out, " | "))
 EOF_LUA
     }
-    check "capture keys start: six ids, only V is Caps-layer-only" "c shift+c x v(caps only) m p" "$(cap_run start)"
-    check "capture keys run with CleanShot: open -g URL by task (no shell), V posts the prefix key, X opens the URL" \
-        "/usr/bin/open -g cleanshot://capture-area | post v | /usr/bin/open -g cleanshot://capture-text" "$(cap_run run-installed)"
-    check "capture keys run without CleanShot: screencapture by task, alerts for V and X" \
-        "/usr/sbin/screencapture -i -c | alert Screen recording: use Cmd+Shift+5 (CleanShot X not installed) | alert Text from screen needs CleanShot X" "$(cap_run run-plain)"
+    check "capture keys start: six ids, each with its prefix hotkey (V too: CleanShot no longer owns Ctrl+Option+Cmd+V)" "c shift+c x v m p" "$(cap_run start)"
+    check "capture keys run with CleanShot: open -g URL by task (no shell), V opens macOS's recording toolbar, X opens the URL" \
+        "/usr/bin/open -g cleanshot://capture-area | /usr/sbin/screencapture -i -U -J video | /usr/bin/open -g cleanshot://capture-text" "$(cap_run run-installed)"
+    check "capture keys: Ctrl+Option+Cmd+V held by another app: V falls back to Caps only and says so" \
+        "c shift+c x v(caps only) m p | alert capture key v: hotkey could not be enabled (another app has the Ctrl+Option+Cmd key; Caps works)" "$(cap_run start-taken)"
+    check "capture keys: V while its toolbar task runs presses Cmd+Ctrl+Esc; after it ends, V opens a new toolbar; a failure is named" \
+        "/usr/sbin/screencapture -i -U -J video | post cmd+ctrl+escape | /usr/sbin/screencapture -i -U -J video | post cmd+ctrl+escape | alert Screen recording: screencapture: cannot record" "$(cap_run run-record)"
+    check "capture keys: a late callback from an old recording does not forget the current one" \
+        "/usr/sbin/screencapture -i -U -J video | /usr/sbin/screencapture -i -U -J video | post cmd+ctrl+escape" "$(cap_run run-record-late)"
+    mkdir -p "$work/caphome/.local/bin"; printf '#!/bin/sh\n' > "$work/caphome/.local/bin/screen-text"
+    check "capture keys without CleanShot: X runs screen-text and shows its last line (not Cancelled), or its error" \
+        "$work/caphome/.local/bin/screen-text  | alert Copied 12 characters | $work/caphome/.local/bin/screen-text  | $work/caphome/.local/bin/screen-text  | alert ocr-image: cannot read a.png" \
+        "$(HOME="$work/caphome" cap_run run-text)"
+    check "capture keys without CleanShot and without screen-text: X says what is missing" \
+        "alert Text from screen: ~/.local/bin/screen-text is missing (chezmoi apply)" "$(HOME="$work/nohome" cap_run run-text | awk -F' [|] ' '{ print $1 }')"
     check "capture keys: P shows the colour panel and copies the pick as #RRGGBB" "panel | clip #FF8000" "$(cap_run run-color)"
     check "capture keys: a colour that is not RGB alerts and copies nothing" "panel | alert Colour not in RGB" "$(cap_run run-color-bad)"
 fi
@@ -1728,29 +1771,62 @@ EOF_LUA
         "$(cmds superwhisper toggle false)|$(cmds superwhisper start false)|$(cmds superwhisper stop false)"
     check "dictation commands: apple is the menu action" "menu|menu|menu" "$(cmds apple toggle false)|$(cmds apple start true)|$(cmds apple stop false)"
 fi
-# CleanShot X's Record Screen shortcut must be Ctrl+Option+Cmd+V (so Caps+V reaches it): check_cleanshot reads the
-# app's defaults with a stub `defaults` (read: domain exists; export: plist with the shortcut data wrapped over lines).
-render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_cleanshot() {/,/^}/p' > "$work/cs.sh"
-csd="$work/csd"
-mkdir -p "$csd/bin"
-cat > "$csd/bin/defaults" << 'EOF_DEFAULTS'
-#!/bin/sh
-[ -e "$CSD/domain" ] && [ "$2" = "$(cat "$CSD/domain")" ] || exit 1
-[ "$1" = read ] && exit 0
-cat "$CSD/export"
-EOF_DEFAULTS
-chmod +x "$csd/bin/defaults"
-cs_check() { CSD="$csd" PATH="$csd/bin:$PATH" bash -c 'note() { echo "NOTE: $1"; todo "$1"; }; todo() { echo "TODO: $1"; }; source "$0"; check_cleanshot' "$work/cs.sh" 2>&1 | paste -sd'|' -; }
-rm -f "$csd/domain"
-check "CleanShot not installed (no defaults domain): silent" "" "$(cs_check)"
-echo com.getcleanshot.app-setapp > "$csd/domain"
-b64="$(printf '%s' '{"carbonKey":9,"carbonModifiers":6400}' | base64 | tr -d '\n')"
-check "the Record Screen shortcut JSON is the V key with Ctrl+Option+Cmd" "eyJjYXJib25LZXkiOjksImNhcmJvbk1vZGlmaWVycyI6NjQwMH0=" "$b64"
-printf '<plist><dict><key>recordScreen</key>\n<data>\n\t%s\n\t%s\n</data></dict></plist>\n' "${b64:0:20}" "${b64:20}" > "$csd/export"
-check "CleanShot's Record Screen is Ctrl+Option+Cmd+V (base64 wrapped over lines): OK, no note" "OK:   CleanShot's Record Screen shortcut is Ctrl+Option+Cmd+V" "$(cs_check)"
-printf '<plist><dict><key>recordScreen</key>\n<data>\n\tSomethingElse=\n</data></dict></plist>\n' > "$csd/export"
-check "CleanShot's Record Screen is something else: a note and a to-do that say what to set" "2" \
-    "$(cs_check | tr '|' '\n' | grep -c 'Record Screen = Ctrl+Option+Cmd+V (Caps+V)')"
+# check_ocr_image (darwin): a note only when ocr-image is missing and CleanShot X (which reads text itself) is not there.
+render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_ocr_image() {/,/^}/p' > "$work/ocr-check.sh"
+check "only the Macs check ocr-image" "1 0" \
+    "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -cx 'check_ocr_image') $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -c 'check_ocr_image')"
+oc="$work/oc"
+mkdir -p "$oc/home/.local/bin" "$oc/apps"
+ocr_check() { HOME="$oc/home" CLEANSHOT_APPS_DIR="$oc/apps" bash -c 'note() { echo "NOTE: $1"; todo "$1"; }; todo() { echo "TODO: $1"; }; source "$0"; check_ocr_image' "$work/ocr-check.sh" 2>&1 | paste -sd'|' -; }
+check "ocr-image missing, no CleanShot: a note and a to-do with the fix" "2" "$(ocr_check | tr '|' '\n' | grep -c 'xcode-select --install (tools missing) or sudo xcodebuild -license accept')"
+mkdir -p "$oc/apps/Setapp/CleanShot X.app"
+check "ocr-image missing but CleanShot X from Setapp: silent" "" "$(ocr_check)"
+rm -rf "$oc/apps/Setapp"; printf '#!/bin/sh\n' > "$oc/home/.local/bin/ocr-image"; chmod +x "$oc/home/.local/bin/ocr-image"
+check "ocr-image built: silent" "" "$(ocr_check)"
+# screen-text and ocr-image (Caps+X without CleanShot X): Macs only. screen-text with stub screencapture, ocr-image
+# and pbcopy; run_after_93 builds ocr-image only when it is missing or its source changed.
+check "screen-text and the ocr-image source on the Macs only" "yes yes yes yes no no no no" \
+    "$(manages darwin .local/bin/screen-text) $(manages intel .local/bin/screen-text) $(manages darwin .local/share/ocr-image/main.swift) $(manages intel .local/share/ocr-image/main.swift) $(manages omarchy .local/bin/screen-text) $(manages ubuntu .local/bin/screen-text) $(manages omarchy .local/share/ocr-image/main.swift) $(manages arch .local/share/ocr-image/main.swift)"
+st="$work/st"
+mkdir -p "$st/bin"
+printf '#!/bin/sh\necho "pbcopy" >> "$ST/log"; cat > "$ST/clip"\n' > "$st/bin/pbcopy"
+printf '#!/bin/sh\necho "screencapture $*" >> "$ST/log"; [ -e "$ST/select" ] && echo png > "$3"; exit 0\n' > "$st/bin/screencapture"
+printf '#!/bin/sh\necho "ocr $1" >> "$ST/log"; cat "$ST/text" 2> /dev/null\n' > "$st/bin/ocr-image"
+chmod +x "$st/bin/"*
+stx() { rm -f "$st/log" "$st/clip"; ST="$st" PATH="$st/bin:$PATH" OCR_IMAGE="$st/bin/ocr-image" SCREENCAPTURE="$st/bin/screencapture" bash dot_local/bin/executable_screen-text "$@" 2>&1; }
+check "screen-text: Esc (no image) says Cancelled, copies nothing, prints only the capture" "Cancelled|no|1" "$(stx | tail -1)|$([[ -e "$st/clip" ]] && echo yes || echo no)|$(stx | grep -c '^+ ')"
+check "screen-text: a capture that fails (exit not 0, no image) is named, not Cancelled" "No capture (screencapture exit 3: Screen Recording not allowed?)" \
+    "$(printf '#!/bin/sh\nexit 3\n' > "$st/fail-capture"; chmod +x "$st/fail-capture"; ST="$st" PATH="$st/bin:$PATH" OCR_IMAGE="$st/bin/ocr-image" SCREENCAPTURE="$st/fail-capture" bash dot_local/bin/executable_screen-text 2>&1 | tail -1)"
+touch "$st/select"; printf 'hello\nworld\n' > "$st/text"
+check "screen-text: the text goes to the clipboard and the count is the last line" "Copied 11 characters|hello
+world" "$(stx | tail -1)|$(cat "$st/clip")"
+check "screen-text prints each command first, the capture with -i -x into a scratch file" "3 1" \
+    "$(stx | grep -c '^+ ') $(stx | grep -c "^+ $st/bin/screencapture -i -x .*/screen-text\.[A-Za-z0-9]*/area\.png$")"
+: > "$st/text"
+check "screen-text: an area without text says so; pbcopy is never printed" "No text found|0" "$(stx | tail -1)|$(stx | grep -c 'pbcopy')"
+check "screen-text --dry-run runs nothing" "3 no" "$(stx --dry-run | grep -c '^+ ') $([[ -e "$st/log" ]] && echo yes || echo no)"
+check "screen-text without ocr-image: names the fix, exits 1" "1 1" \
+    "$(ST="$st" OCR_IMAGE="$st/none" bash dot_local/bin/executable_screen-text > "$work/st.out" 2>&1; echo $?) $(grep -c 'xcode-select --install' "$work/st.out")"
+check "screen-text leaves no scratch folder behind" "0" "$(mkdir -p "$st/tmp" && TMPDIR="$st/tmp" stx > /dev/null; find "$st/tmp" -mindepth 1 | wc -l | tr -d ' ')"
+check "run_after_93 (ocr-image build) renders on the Macs only, valid bash" "ok ok 0 0" \
+    "$(render darwin run_after_93_macos_ocr_image.sh.tmpl | bash -n && echo ok) $(render intel run_after_93_macos_ocr_image.sh.tmpl | bash -n && echo ok) $(render omarchy run_after_93_macos_ocr_image.sh.tmpl | wc -c | tr -d ' ') $(render ubuntu run_after_93_macos_ocr_image.sh.tmpl | wc -c | tr -d ' ')"
+ob="$work/ob"
+mkdir -p "$ob/bin" "$ob/home/.local/share/ocr-image"
+cp dot_local/share/ocr-image/main.swift "$ob/home/.local/share/ocr-image/"
+printf '#!/bin/sh\necho "swiftc $*" >> "$OB/log"; out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done; printf "#!/bin/sh\\n" > "$out"; chmod +x "$out"\n' > "$ob/bin/swiftc"
+printf '#!/bin/sh\n[ -e "$OB/no-clt" ] && exit 2; echo /Library/Developer/CommandLineTools\n' > "$ob/bin/xcode-select"
+chmod +x "$ob/bin/"*
+render darwin run_after_93_macos_ocr_image.sh.tmpl > "$work/ob.sh"
+ocrb() { rm -f "$ob/log"; OB="$ob" HOME="$ob/home" PATH="$ob/bin:$PATH" bash "$work/ob.sh" 2>&1; }
+touch "$ob/no-clt"
+check "ocr-image build without the Xcode tools: says so, no swiftc, exit 0" "1 no 0" \
+    "$(ocrb | grep -c 'xcode-select --install') $([[ -e "$ob/log" ]] && echo yes || echo no) $(ocrb > /dev/null; echo $?)"
+rm -f "$ob/no-clt"
+check "ocr-image build: swiftc into a scratch file, then chmod 755 and mv into ~/.local/bin, each printed" "1 1 yes" \
+    "$(ocrb | grep -c '^+ swiftc -O -o .*/ocr-image\.[A-Za-z0-9]* .*/main\.swift$') $(grep -c '^+ mv ' <(ocrb; rm -f "$ob/home/.local/bin/ocr-image"; ocrb)) $([[ -x "$ob/home/.local/bin/ocr-image" ]] && echo yes || echo no)"
+check "ocr-image build again with the same source: nothing runs" "" "$(ocrb)"
+echo stale > "$ob/home/.local/bin/ocr-image.source-sha256"
+check "ocr-image build after the source changed: built again" "1" "$(ocrb | grep -c '^+ swiftc')"
 # dictation-switch: one template per OS. macOS writes the state file atomically and pokes Hammerspoon; Omarchy hands
 # over to the guide's switch.sh. Stub HOME and stub `open`; --dry-run writes nothing.
 render darwin dot_local/bin/executable_dictation-switch.tmpl > "$work/ds-darwin"
@@ -1856,8 +1932,7 @@ $params
 EOF_HK
 }
 dict() { DK="$dk" HOME="$dk/home" SUPERWHISPER_APP="$dk/app/superwhisper.app" PATH="$dk/bin:$PATH" bash -c 'note() { echo "NOTE: $1"; todo "$1"; }; todo() { echo "TODO: $1"; }; source "$0"; check_dictation' "$work/dict.sh" 2>&1 | paste -sd'|' -; }
-apple_todo="TODO: confirm Apple dictation starts with both Globe twice and Control twice (docs/NEW_MACHINE.md)"
-check "no Superwhisper, no Apple keys readable: only the info line and the Apple to-do" "INFO: Apple dictation keys: none detected|$apple_todo" "$(dict)"
+check "no Superwhisper, no Apple keys readable: only the info line, no to-do (Apple's dictation stays as macOS has it)" "INFO: Apple dictation keys: none detected" "$(dict)"
 mkdir -p "$dk/app/superwhisper.app"
 check "Superwhisper without CLI and settings: two notes (CLI install command, first launch)" "2 1 1" \
     "$(dict | tr '|' '\n' | grep -c '^NOTE:') $(dict | grep -c 'install-cli.sh | SUPERWHISPER_BINDIR=\$HOME/.local/bin bash') $(dict | grep -c 'open Superwhisper once (permissions); in its settings clear its own keyboard shortcuts')"
@@ -1870,8 +1945,7 @@ check "CLI present, settings missing: only the first-launch note" "1 0" \
 mkdir -p "$dk/home/Documents/superwhisper/settings"; echo '{}' > "$dk/home/Documents/superwhisper/settings/settings.json"
 check "CLI and settings present: no Superwhisper note" "0" "$(dict | tr '|' '\n' | grep -c '^NOTE:')"
 hotkeys 1 modifier 262144 4294705151
-check "Control twice only: reported, to-do stays" "INFO: Apple dictation keys: Control twice" "$(dict | tr '|' '\n' | grep INFO)"
-check "Control twice only keeps the to-do" "1" "$(dict | tr '|' '\n' | grep -c '^TODO: confirm Apple dictation')"
+check "Control twice only: reported, no to-do" "INFO: Apple dictation keys: Control twice|0" "$(dict | tr '|' '\n' | grep INFO)|$(dict | tr '|' '\n' | grep -c '^TODO:')"
 echo 3 > "$dk/fn"
 check "Control twice and Globe (AppleFnUsageType 3): both reported, no to-do" "INFO: Apple dictation keys: Control twice, Globe twice|0" \
     "$(dict | tr '|' '\n' | grep INFO)|$(dict | tr '|' '\n' | grep -c '^TODO:')"
@@ -2691,7 +2765,7 @@ rm -rf "$la/apps/Microsoft Teams (work or school).app"; mkdir -p "$la/apps/Micro
 check "launcher apps: Teams under its plain name is silent too" "" "$(la_run)"
 rm -rf "$la/apps/Microsoft Outlook.app" "$la/apps/Gemini.app"
 check "launcher apps: Outlook and Gemini missing give one todo naming ~/install.sh and both casks" "1 1 1 1" \
-    "$(la_run | grep -c '^TODO') $(la_run | grep -c 'Open-or-switch apps missing: Gemini, Outlook\.') $(la_run | grep -c '~/install.sh at a terminal') $(la_run | grep -c 'brew install --cask google-gemini microsoft-outlook$')"
+    "$(la_run | grep -c '^TODO') $(la_run | grep -c 'Open-or-switch apps missing: Gemini, Outlook\.') $(la_run | grep -c "[~]/install.sh at a terminal") $(la_run | grep -c 'brew install --cask google-gemini microsoft-outlook$')"
 check "darwin casks include google-gemini (not the unrelated gemini cask) and its cask_apps line" "1 0 1" \
     "$(render darwin run_onchange_before_00_install_packages.sh.tmpl | grep -cx 'cask "google-gemini"') $(render darwin run_onchange_before_00_install_packages.sh.tmpl | grep -cx 'cask "gemini"') $(grep -c '^"google-gemini" = "Gemini.app"$' .chezmoidata/packages.toml)"
 check "admin casks (pkg installers: Tailscale, Teams, Outlook, Zoom) stay out of brew bundle" 0 \
@@ -2735,8 +2809,9 @@ git -C "$db/source" reset -q --hard HEAD~2; mkdir -p "$db/state/dotfiles-behind"
 check "dotfiles-behind: a machine that holds changes back is told to pull without applying" 1 \
     "$(db_run | grep -c '^dotfiles: 1 new (this machine holds changes back: chezmoi git -- pull --ff-only, then review chezmoi diff)')"
 check "dotfiles-behind --fetch-if-stale: no fetch within 6 hours of the last" "" "$(db_run --fetch-if-stale)"
+# Stale by date, not by a 0-minute limit: BSD find -mmin -0 matches a file touched this minute, GNU find does not.
 check "dotfiles-behind --fetch-if-stale: fetches once it is stale" 2 \
-    "$(DOTFILES_BEHIND_STALE_MINUTES=0 DOTFILES_BEHIND_RETRY_MINUTES=0 db_run --fetch-if-stale | grep -c '^+ ')"
+    "$(touch -t 202001010000 "$db/state/dotfiles-behind/last-fetch" "$db/state/dotfiles-behind/last-try"; db_run --fetch-if-stale | grep -c '^+ ')"
 mv "$db/origin.git" "$db/origin-away.git"; rm -f "$db/state/dotfiles-behind/last-fetch" "$db/state/dotfiles-behind/last-try"
 check "dotfiles-behind: a failed fetch is not a fresh one (no stamp), and is retried only after 30 minutes" "fetch failed|no-stamp|" \
     "$(db_run --fetch-if-stale | grep -o 'fetch failed' | head -1)|$([[ -e "$db/state/dotfiles-behind/last-fetch" ]] && echo stamp || echo no-stamp)|$(db_run --fetch-if-stale)"

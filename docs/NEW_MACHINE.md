@@ -61,20 +61,19 @@ and apps whose config just changed and need a reload. Follow it until it says no
    lists it while it is not running, and while Hammerspoon runs without the permission (it writes whether its Caps
    Lock tap works to `~/.local/state/hammerspoon/permission`); `~/install.sh` at the Mac then opens the page. Its own settings (Dock icon, console on top) can stay off.
 5. **Desktop apps, at the Mac itself:** run `~/install.sh`; its step 6 does what it can of the two items below and of
-   steps 4, 6, 7 and 9, and opens the right page for the rest: Hammerspoon's permission, CleanShot's shortcuts, the
-   Keyboard settings, Sharing (Remote Management), iTerm2 (its menu item). Each page opens once; Hammerspoon's again
+   steps 4, 6, 7 and 9, and opens the right page for the rest: Hammerspoon's permission, Sharing (Remote Management),
+   iTerm2 (its menu item). Each page opens once; Hammerspoon's again
    while its permission is missing. Over SSH it only installs the Superwhisper CLI and the password apps (with a
    terminal) and names what is left.
-   - **CleanShot X, if this Mac has it:** in its Settings → Shortcuts set **Record Screen** to Ctrl+Option+Cmd+V, so
-     Caps+V records (cheatsheet: "Captures"). The apply lists it while the shortcut is not set.
+   - **Captures** need nothing set (cheatsheet: "Captures"): CleanShot X is reached through its links, and Caps+V is
+     macOS's own recording. The first Caps+V (and Caps+C or Caps+X on a Mac without CleanShot) may ask to let
+     Hammerspoon record the screen: allow it. Caps+X there needs `~/.local/bin/ocr-image`, which the apply builds (Xcode command line tools).
    - **The Herdr app:** open it once so it writes `~/.config/herdr-app/keys.json`, then `chezmoi apply` that file
      (chezmoi never creates it). The apply lists it while it is missing.
 6. **Dictation, if you use it:** (cheatsheet: "Dictation") open **Superwhisper** once (grant its permissions) and, in its
    own settings, clear its keyboard shortcuts: Hammerspoon starts it (hold Right Option, Caps+Space). Install its CLI,
    which Hammerspoon runs: `curl -fsSL https://superwhisper.com/install-cli.sh | SUPERWHISPER_BINDIR=$HOME/.local/bin bash`.
-   For Apple's dictation, set it to **Control twice** (Keyboard > Dictation > Shortcut) and "Press 🌐 key to" **Start
-   Dictation**, then confirm on screen that both Globe twice and Control twice start it (the apply only reads these
-   settings and lists the step until both are detected).
+   Apple's dictation stays as macOS sets it up (Globe twice): nothing to do for it.
 7. **iTerm2, once:** the menu **iTerm2 > Install Claude Code Integration** (`~/install.sh` opens iTerm2 for it); choose **Mark Rewritable and Install**.
    Then quit and reopen iTerm2, so it loads the shared global settings (cheatsheet: "Same iTerm2 on Every Mac").
 8. **Warp, if you use it:** Settings > Features > Keys: Left Option is Meta on, Right Option is Meta off. Warp's
@@ -123,7 +122,7 @@ What the list at the end of `chezmoi apply` / `chezmoi update` can name:
 | Kind | Examples | Where it comes from |
 | :--- | :--- | :--- |
 | Requirement warnings | gitleaks missing (fails the apply), old git or mise, SSH passphrase not saved, missing Omarchy packages, runtimes, plugins or guides | `run_after_99_assert_requirements.sh` |
-| Once-per-machine steps not done | no SSH key, `~/.cfg` not cloned, ai-tooling not set up, dotfiles-local links missing (Mac), Hammerspoon not installed, not running or without its permission (Mac), open-or-switch apps missing (Mac), Superwhisper CLI or first launch missing and Apple dictation keys unconfirmed (Mac), `gh` not on SSH or not logged in, LunarVim not linked (Omarchy) | `run_after_99_assert_requirements.sh` |
+| Once-per-machine steps not done | no SSH key, `~/.cfg` not cloned, ai-tooling not set up, dotfiles-local links missing (Mac), Hammerspoon not installed, not running or without its permission (Mac), open-or-switch apps missing (Mac), Superwhisper CLI or first launch missing (Mac), `ocr-image` not built on a Mac without CleanShot X (Caps+X), `gh` not on SSH or not logged in, LunarVim not linked (Omarchy) | `run_after_99_assert_requirements.sh` |
 | No work email answer | `chezmoi init` never got a work email (an init with `--promptDefaults`, or a machine set up before 2026-11-19): `chezmoi init --prompt` | `run_after_99_assert_requirements.sh` |
 | iTerm2 (Mac) | reopen iTerm2 for updated global settings; chezmoi's profile not the default; Claude Code integration missing; macOS still takes Ctrl+Space (settings changed on one Mac only are reported, not listed) | `run_after_96_macos_iterm2.sh` |
 | macOS settings (Mac) | log out and back in after trackpad, scrolling, appearance or Spotlight settings were written; a key `defaults` could not write; Remote Login, Screen Sharing or wake for network access on AC is off | `run_after_97_macos_defaults.sh` |

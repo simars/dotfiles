@@ -49,6 +49,10 @@ Library/**
 .hammerspoon/**
 # tailscale: finds the CLI of whichever Mac variant is installed; Linux has the real one in /usr/bin.
 .local/bin/tailscale
+# Text from the screen (Caps+X without CleanShot X): macOS's own text recognition, built from Swift on the Mac.
+.local/bin/screen-text
+.local/share/ocr-image
+.local/share/ocr-image/**
 {{ end }}
 # foot's settings (selection-target=both): Omarchy only, whose default terminal it is.
 {{ if ne (dig "osRelease" "id" "" .chezmoi) "omarchy" }}

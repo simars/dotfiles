@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# screen-text: select an area of the screen and its text goes to the clipboard, read by macOS's own text recognition
+# (~/.local/bin/ocr-image, which chezmoi builds). Caps+X runs it on a Mac without CleanShot X (cheatsheet "Captures").
+#
+#   screen-text            select an area (Esc cancels)
+#   screen-text --dry-run  print the commands only
+#
+# Every command is printed (+ ...) first. The last line says what happened, and Hammerspoon shows it: "Copied N
+# characters", "No text found", "Cancelled", or what is missing (exit 1). Runs under bash 3.2.
+set -euo pipefail
+
+dry=0
+case "${1:-}" in
+    "") ;;
+    --dry-run) dry=1 ;;
+    -h | --help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "usage: screen-text [--dry-run]" >&2; exit 2 ;;
+esac
+# Overrides for tests.
+ocr="${OCR_IMAGE:-$HOME/.local/bin/ocr-image}"
+capture="${SCREENCAPTURE:-/usr/sbin/screencapture}"
+
+if [[ ! -x "$ocr" ]]; then
+    echo "Text from screen needs ocr-image: chezmoi apply builds it (with the Xcode command line tools: xcode-select --install)"
+    exit 1
+fi
+if [[ $dry == 1 ]]; then
+    img="${TMPDIR:-/tmp}/screen-text.XXXXXX/area.png"
+else
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/screen-text.XXXXXX")"
+    trap 'rm -rf "$tmp"' EXIT
+    img="$tmp/area.png"
+fi
+
+# -i: select an area or (Space) a window; -x: no sound.
+echo "+ $capture -i -x $img"
+rc=0
+[[ $dry == 1 ]] || "$capture" -i -x "$img" || rc=$?
+if [[ $dry == 0 && ! -s "$img" ]]; then
+    # Esc gives no image; so does a capture macOS refused (exit status not 0).
+    if [[ $rc == 0 ]]; then echo "Cancelled"; else echo "No capture (screencapture exit $rc: Screen Recording not allowed?)"; fi
+    exit 0
+fi
+echo "+ text=\$($ocr $img)"
+[[ $dry == 1 ]] || text="$("$ocr" "$img")"
+if [[ $dry == 0 && -z "$text" ]]; then
+    echo "No text found"
+    exit 0
+fi
+echo "+ printf '%s' \"\$text\" | pbcopy"
+[[ $dry == 1 ]] && exit 0
+printf '%s' "$text" | pbcopy
+echo "Copied ${#text} characters"

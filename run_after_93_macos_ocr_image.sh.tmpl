@@ -1,0 +1,35 @@
+{{- if eq .chezmoi.os "darwin" -}}
+#!/usr/bin/env bash
+# Builds ~/.local/bin/ocr-image (macOS's own text recognition; screen-text and Caps+X on a Mac without CleanShot X use
+# it) from ~/.local/share/ocr-image/main.swift with swiftc: when it is missing, or its source changed since the last
+# build (the source's checksum is kept next to it). Needs the Xcode command line tools, which Homebrew installs; without
+# them it says so and the requirement check lists the fix. Every command is printed (+ ...) first.
+set -euo pipefail
+src="$HOME/.local/share/ocr-image/main.swift"
+out="$HOME/.local/bin/ocr-image"
+want="{{ include "dot_local/share/ocr-image/main.swift" | sha256sum }}"
+stamp="$out.source-sha256"
+[[ -x "$out" && "$(cat "$stamp" 2> /dev/null)" == "$want" ]] && exit 0
+[[ -f "$src" ]] || exit 0
+# /usr/bin/swiftc is a stub that opens Apple's install dialog when the tools are missing: ask xcode-select first.
+if ! xcode-select -p > /dev/null 2>&1; then
+    echo "ocr-image: not built (no Xcode command line tools: xcode-select --install, then chezmoi apply)"
+    exit 0
+fi
+tmp="$(mktemp "${TMPDIR:-/tmp}/ocr-image.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+echo "+ swiftc -O -o $tmp $src"
+if ! swiftc -O -o "$tmp" "$src"; then
+    # No stamp: the next apply tries again (it prints why, until the tools are fixed).
+    echo "ocr-image: the build failed (above); Caps+X without CleanShot X will say so"
+    exit 0
+fi
+echo "+ mkdir -p ${out%/*}"
+mkdir -p "${out%/*}"
+echo "+ chmod 755 $tmp"
+chmod 755 "$tmp"
+echo "+ mv $tmp $out"
+mv "$tmp" "$out"
+echo "+ printf '%s\n' $want > $stamp.tmp && mv $stamp.tmp $stamp"
+printf '%s\n' "$want" > "$stamp.tmp" && mv "$stamp.tmp" "$stamp"
+{{ end -}}

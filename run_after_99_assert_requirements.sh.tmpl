@@ -285,26 +285,15 @@ check_hammerspoon() {
     fi
 }
 check_hammerspoon
-# CleanShot X: Caps+V presses its Record Screen shortcut, which must be Ctrl+Option+Cmd+V. Its preferences keep a
-# shortcut as base64 JSON in a <data> element, wrapped over lines: compare with all whitespace removed. Silent when
-# CleanShot has no preferences (not installed or never opened).
-check_cleanshot() {
-    local want domain prefs found=0
-    want="$(printf '%s' '{"carbonKey":9,"carbonModifiers":6400}' | base64 | tr -d '[:space:]')"
-    for domain in com.getcleanshot.app-setapp pl.maketheweb.cleanshotx; do
-        defaults read "$domain" > /dev/null 2>&1 || continue
-        found=1
-        prefs="$(defaults export "$domain" - 2> /dev/null | tr -d '[:space:]')" || prefs=""
-        if [[ "$prefs" == *"$want"* ]]; then
-            echo "OK:   CleanShot's Record Screen shortcut is Ctrl+Option+Cmd+V"
-            return 0
-        fi
-    done
-    if [[ "$found" == 1 ]]; then
-        note "CleanShot's Record Screen shortcut is not Ctrl+Option+Cmd+V, so Caps+V does not record. Fix: CleanShot: Settings → Shortcuts → Record Screen = Ctrl+Option+Cmd+V (Caps+V)"
-    fi
+# Text from the screen without CleanShot X (Caps+X, screen-text): run_after_93 builds ~/.local/bin/ocr-image with the
+# Xcode command line tools. CLEANSHOT_APPS_DIR is for tests.
+check_ocr_image() {
+    local apps="${CLEANSHOT_APPS_DIR:-/Applications}"
+    [[ -x "$HOME/.local/bin/ocr-image" ]] && return 0
+    [[ -d "$apps/CleanShot X.app" || -d "$apps/Setapp/CleanShot X.app" ]] && return 0
+    note "Caps+X (text from the screen) needs ~/.local/bin/ocr-image, built from Swift on apply. Fix: xcode-select --install (tools missing) or sudo xcodebuild -license accept (build failed on the license), then chezmoi apply"
 }
-check_cleanshot
+check_ocr_image
 # Launcher apps (Caps+O, cheatsheet "Open or Switch to an App"): read-only. Teams, Outlook and Zoom are pkg installers
 # that need admin rights (admin_casks in packages.toml), so they are not in brew bundle: ~/install.sh offers them at a
 # terminal. One combined to-do lists what is missing. /Applications is looked at directly (mdfind is not reliable over
@@ -331,7 +320,8 @@ check_launcher_apps
 {{ end -}}
 # Dictation (hold Right Option, Caps+Space; cheatsheet "Dictation (macOS and Omarchy)"): read-only. Superwhisper needs
 # its CLI (~/.local/bin/superwhisper, what Hammerspoon starts) and one first launch (permissions, its own shortcuts
-# cleared: Hammerspoon drives it). Apple's dictation keys are only reported, never changed (AGENTS.md 3.5): entry 164
+# cleared: Hammerspoon drives it). Apple's dictation stays as macOS has it: its keys are only reported (INFO), never
+# changed and never a to-do (AGENTS.md 3.5): entry 164
 # of com.apple.symbolichotkeys holds the shortcut (modifier 262144 = Control twice, 8388608 = Globe/fn twice) and
 # AppleFnUsageType 3 means the Globe key starts dictation. Plain grep/sed/awk, tolerant of other output shapes.
 check_dictation() {
@@ -379,9 +369,6 @@ check_dictation() {
         keys="${keys}Globe twice"
     fi
     echo "INFO: Apple dictation keys: ${keys:-none detected}"
-    if [[ "$control" != 1 || "$globe" != 1 ]]; then
-        todo "confirm Apple dictation starts with both Globe twice and Control twice (docs/NEW_MACHINE.md)"
-    fi
 }
 check_dictation
 {{- if eq .chezmoi.arch "arm64" }}

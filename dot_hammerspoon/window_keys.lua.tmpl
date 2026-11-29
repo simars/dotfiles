@@ -361,14 +361,16 @@ function M.addKey(key, shift, fn, opts)
   return true
 end
 
--- Press Ctrl+Option+Cmd+key, tagged so the Caps layer lets it through.
-function M.postPrefixKey(key)
+-- Press mods+key, tagged so the Caps layer lets it through (Caps+V's Cmd+Ctrl+Esc).
+function M.postKey(mods, key)
   local event = hs.eventtap.event
   local code = hs.keycodes.map[key]
   assert(code, "window_keys: no key code for " .. tostring(key))
-  event.newKeyEvent(PREFIX, code, true):setProperty(event.properties.eventSourceUserData, OWN_EVENT):post()
-  event.newKeyEvent(PREFIX, code, false):setProperty(event.properties.eventSourceUserData, OWN_EVENT):post()
+  event.newKeyEvent(mods, code, true):setProperty(event.properties.eventSourceUserData, OWN_EVENT):post()
+  event.newKeyEvent(mods, code, false):setProperty(event.properties.eventSourceUserData, OWN_EVENT):post()
 end
+-- Press Ctrl+Option+Cmd+key.
+function M.postPrefixKey(key) return M.postKey(PREFIX, key) end
 function M.capsReset() caps.held, caps.swallowed = false, {} end
 
 -- Fill: the focused window takes its whole screen; again, while it still has that frame, it goes back. filled[id] =

@@ -254,19 +254,22 @@ One prefix for window keys on every machine: **Ctrl+Option+Cmd** on the Macs, **
 * **Near miss:** tmux and Herdr use Ctrl+Alt+arrows (panes, no prefix); add Super/Cmd and you are moving windows.
 
 ### Captures (macOS and Omarchy)
-Capture keys on the Caps layer (hold Caps Lock; the Ctrl+Option+Cmd prefix on the Mac and Ctrl+Alt+Super on Omarchy work too; on the Mac, Ctrl+Option+Cmd+V is CleanShot's own Record Screen shortcut, so it reaches CleanShot directly, while Caps+V is turned into that chord for it).
+Capture keys on the Caps layer (hold Caps Lock; the Ctrl+Option+Cmd prefix on the Mac and Ctrl+Alt+Super on Omarchy work too). Nothing in CleanShot has to be set: the Mac reaches it through its `cleanshot://` links.
 
 | Caps+key | Does | Omarchy | Mac (CleanShot X) | Mac without CleanShot |
 | :--- | :--- | :--- | :--- | :--- |
 | C | Screenshot of an area | `omarchy-capture-screenshot` (Omarchy's own) | Capture Area | `screencapture -i -c` (to the clipboard) |
 | Shift+C | Screenshot of the full screen | `omarchy-capture-screenshot --capture-fullscreen` | Capture Fullscreen | `screencapture -c` |
-| X | Text from the screen (OCR) | `omarchy-capture-text` | Capture Text | an alert: needs CleanShot X |
-| V | Record the screen | Omarchy's screen recording toggle | CleanShot's own Record Screen shortcut | an alert: use Cmd+Shift+5 |
+| X | Text from the screen (OCR) | `omarchy-capture-text` | Capture Text | `screen-text`: select an area, its text goes to the clipboard |
+| V | Record the screen | Omarchy's screen recording toggle | macOS's own: the screenshot toolbar in video mode (as Cmd+Shift+5); V again stops | same |
 | M | Capture menu | Omarchy's capture menu | All-in-One | the Screenshot app |
 | P | Colour picker | `hyprpicker` | macOS colour panel, the pick copied as `#RRGGBB` | same |
 
 * **Existing keys stay:** Print, Alt+Print, Super+Print, Super+Ctrl+Print and Super+Ctrl+C on Omarchy; Cmd+Shift+3/4/5 on the Mac.
-* **CleanShot's Record Screen shortcut must be Ctrl+Option+Cmd+V** (Settings → Shortcuts), because Caps+V presses it; the apply's to-do says when it is not.
+* **Recording on the Mac:** Caps+V opens macOS's toolbar in video mode: pick the whole screen or an area, then Record. Caps+V again (while that toolbar's task runs) presses **Cmd+Ctrl+Esc**, macOS's stop key, which also works on its own, as does the stop button in the menu bar. The file goes where the toolbar's Options say (its "Save to"). CleanShot's own recorder stays in its menu.
+* **`screen-text`** (Mac): select an area (Esc cancels) and its text goes to the clipboard, read by macOS's own text recognition (`~/.local/bin/ocr-image`, which `chezmoi apply` builds from Swift with the Xcode command line tools); the last line says what happened. `screen-text --dry-run` prints the commands. Caps+X uses it on a Mac without CleanShot X.
+* **Screen Recording permission:** the first time Hammerspoon runs `screencapture` (Caps+V on every Mac; Caps+C or Caps+X without CleanShot), macOS may ask to let Hammerspoon record the screen; allow it once.
+* **If another app holds Ctrl+Option+Cmd+V** (CleanShot's Record Screen shortcut, for example), Hammerspoon says so when it loads and Caps+V still works; clear that shortcut in the other app to get the prefix key back.
 * **Where:** Mac, `~/.hammerspoon/capture_keys.lua` (chezmoi; CleanShot is looked for at each press); Omarchy, the private guide `~/guides/omarchy/desktop-keys` (`setup-guides apply`).
 
 ### Dictation (macOS and Omarchy)
@@ -281,7 +284,7 @@ Hold a key and talk; let go and the text is typed where the cursor is. Superwhis
 * **Right Option + any key within 0.3 s types as before** (accents, symbols): nothing records and nothing flashes.
 * **Which dictation:** `dictation-switch` shows the current one. Mac: `dictation-switch apple|superwhisper` (writes `~/.local/state/dictation/backend`; the Hammerspoon menu bar item shows it and has the same two choices). Omarchy: `dictation-switch voxtype|superwhisper` (runs `~/guides/omarchy/dictation/switch.sh`). Add `--dry-run` to only print the commands.
 * **Mac without a choice saved:** Superwhisper when it is installed, else Apple's. Superwhisper needs its CLI at `~/.local/bin/superwhisper` and one first launch; the apply names what is missing (`docs/NEW_MACHINE.md`).
-* **Apple's dictation** keeps its own keys, Control twice and Globe twice; the apply only reports which are set (`INFO: Apple dictation keys`) and does not change them.
+* **Apple's dictation** stays as macOS has it (Globe twice, or whatever its Keyboard settings say): the apply only reports which keys are set (`INFO: Apple dictation keys`), never changes them and never lists them as a to-do. `dictation-switch apple` starts it from the Edit menu, which needs no key.
 * **Vocabulary:** terms, replacements and pronunciations are shared between the machines by the private guide `~/guides/dictation`; check it with `~/guides/dictation/vocab.sh status`. `chezmoi apply` runs its pull. Apple's dictation takes no vocabulary, and the Mac's Superwhisper gets terms and replacements (pronunciations are Linux only).
 
 ### Open or Switch to an App (macOS and Omarchy)
