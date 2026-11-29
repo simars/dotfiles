@@ -178,10 +178,12 @@ omarchy_resets() {
     local since found=0 bak target managed
     since="$(cat "$STATE/stamp" 2> /dev/null || echo $(( $(date +%s) - 14 * 86400 )))"
     managed="$(chezmoi managed --include=files --path-style=absolute 2> /dev/null)"
-    say find "$CONFIG" -maxdepth 3 -regex '.*\.bak\.[0-9]+'
+    # -name and a bash test, not -regex: BSD find (the Macs run the tests) reads -regex as a basic regex.
+    say find "$CONFIG" -maxdepth 3 -name '*.bak.*'
     while IFS= read -r bak; do
         [[ -z "$bak" ]] && continue
         local epoch="${bak##*.bak.}"
+        [[ "$epoch" =~ ^[0-9]+$ ]] || continue
         (( epoch > since )) || continue
         target="${bak%.bak.*}"
         found=1
@@ -192,7 +194,7 @@ omarchy_resets() {
         else
             info "Omarchy replaced ${target/#"$HOME"/\~} (old copy ${bak##*/}; diff the two to see what changed)"
         fi
-    done < <(find "$CONFIG" -maxdepth 3 -regex '.*\.bak\.[0-9]+' 2> /dev/null | sort)
+    done < <(find "$CONFIG" -maxdepth 3 -name '*.bak.*' 2> /dev/null | sort)
     [[ $found == 0 ]] && ok "no config replaced by Omarchy since the last report"
 }
 
@@ -227,12 +229,13 @@ dangling() {
         found=1
         check "git $key runs $exe, which is gone: point it at the program on PATH (git config --file ~/.config/git/config ...)"
     done < <(git config --global --get-regexp '^credential\..*\.helper$' 2> /dev/null)
-    say find "$HOME/.local/bin" "$CONFIG/omarchy/hooks" -xtype l
+    # -type l and a test, not -xtype l (GNU only): a link whose target is gone.
+    say find "$HOME/.local/bin" "$CONFIG/omarchy/hooks" -type l
     while IFS= read -r link; do
-        [[ -z "$link" ]] && continue
+        [[ -z "$link" || -e "$link" ]] && continue
         found=1
         check "broken link ${link/#"$HOME"/\~} -> $(readlink "$link")"
-    done < <(find "$HOME/.local/bin" "$CONFIG/omarchy/hooks" -xtype l 2> /dev/null)
+    done < <(find "$HOME/.local/bin" "$CONFIG/omarchy/hooks" -type l 2> /dev/null)
     [[ $found == 0 ]] && ok "no git helper or link points at nothing"
 }
 

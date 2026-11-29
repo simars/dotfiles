@@ -2920,7 +2920,7 @@ EOF_UC
         "$(grep -c '^CHECK: new since the last report: SUPER CTRL ALT + code:10: ours (Window keys: workspace 1) replaces Omarchy.s default "Omarchy thing"' <<< "$out")"
     out="$(uc_run)"
     check "update-check: once reported, it is INFO" "0 1" "$(grep -c '^CHECK: new since' <<< "$out") $(grep -c '^INFO:  SUPER CTRL ALT + code:10' <<< "$out")"
-    sed -i '$d' "$uc/omarchy/default/hypr/bindings/utilities.lua"
+    sed -i.bak '$d' "$uc/omarchy/default/hypr/bindings/utilities.lua" && rm -f "$uc/omarchy/default/hypr/bindings/utilities.lua.bak"
     uc_clean
     printf '  zsh   VERDICT: ACTIVE, REVIEW DRIFT. Mirror it.\n  desktop-keys   VERDICT: CONFLICT. Something else.\n' > "$uc/guides"
     echo 'error at line 3' > "$uc/errors"
