@@ -1503,6 +1503,11 @@ check "Hammerspoon opened before and still not running: not opened again, only t
 echo 0 > "$hsd/running"
 check "Hammerspoon running: OK, nothing opened, never xattr" "1|no-open" \
     "$(hs_check | grep -c '^OK:   Hammerspoon is running')|$([[ -e "$hsd/log" ]] && echo opened || echo no-open)"
+mkdir -p "$hsd/state/hammerspoon"; echo missing > "$hsd/state/hammerspoon/permission"
+check "Hammerspoon running without its permission (its own file says missing): a todo naming the settings page" "1|0" \
+    "$(hs_check | grep -c '^NOTE: Hammerspoon runs without its permission.*Device Control and Data Access')|$(hs_check | grep -c '^OK:')"
+echo allowed > "$hsd/state/hammerspoon/permission"
+check "Hammerspoon running with its permission: OK" 1 "$(hs_check | grep -c '^OK:   Hammerspoon is running')"
 check "Linux requirement checks never mention Hammerspoon" "0 0" \
     "$(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -ci hammerspoon.app) $(render ubuntu run_after_99_assert_requirements.sh.tmpl | grep -ci hammerspoon.app)"
 if command -v luac > /dev/null 2>&1; then
@@ -1528,6 +1533,21 @@ fi
 check "the hidden mask is the sum of the hidden modifiers" "$(chezmoi execute-template '{{ .desktop_shortcuts.mask }}')" \
     "$(chezmoi execute-template '{{ range .desktop_shortcuts.hs_modifiers }}{{ . }} {{ end }}' | awk '{ for (i = 1; i <= NF; i++) s += ($i == "cmd" ? 1048576 : $i == "ctrl" ? 262144 : $i == "alt" ? 524288 : $i == "shift" ? 131072 : 1e9) } END { print s }')"
 check "window keys bind on Ctrl+Option+Cmd" 1 "$(grep -cxF 'local PREFIX = { "cmd", "ctrl", "alt" }' "$work/wk.lua")"
+if [[ -n "$lua_bin" ]]; then
+    # The permission file ~/install.sh and the to-do list read: written when it changes, atomically, nothing left over.
+    perm="$work/perm"; mkdir -p "$perm"
+    cat > "$work/perm.lua" << 'LUA'
+hs = { fs = { mkdir = function(p) os.execute('mkdir -p "' .. p .. '"') end } }
+local M = dofile(arg[1])
+for i = 2, #arg do
+  M.notePermission(arg[i] == "1")
+  io.write(io.open(os.getenv("XDG_STATE_HOME") .. "/hammerspoon/permission"):read("l"), " ")
+end
+LUA
+    perm_lua() { XDG_STATE_HOME="$perm" "$lua_bin" "$work/perm.lua" "$work/wk.lua" "$@" 2>&1; }
+    check "window keys: the permission file follows the Caps Lock tap (missing, then allowed once it runs)" "missing missing allowed |permission" \
+        "$(perm_lua 0 0 1)|$(ls "$perm/hammerspoon")"
+fi
 check "init.lua never asks for Accessibility (macOS 27 shows the dialog on every reload, even when allowed)" 0 \
     "$(grep -c 'accessibilityState' dot_hammerspoon/init.lua)"
 check "init.lua starts the window keys right after the rescue" 'require("window_keys").start()' \
@@ -2670,8 +2690,61 @@ check "launcher apps: all present (Teams under its work name) is silent" "" "$(l
 rm -rf "$la/apps/Microsoft Teams (work or school).app"; mkdir -p "$la/apps/Microsoft Teams.app"
 check "launcher apps: Teams under its plain name is silent too" "" "$(la_run)"
 rm -rf "$la/apps/Microsoft Outlook.app" "$la/apps/Gemini.app"
-check "launcher apps: Outlook and Gemini missing give one todo with the cask and the Gemini line" "1 1 1 1" \
-    "$(la_run | grep -c '^TODO') $(la_run | grep -c 'Open-or-switch apps missing: Gemini, Outlook\.') $(la_run | grep -c 'brew install --cask microsoft-outlook') $(la_run | grep -c 'Gemini: download from https://gemini.google.com/app/download')"
+check "launcher apps: Outlook and Gemini missing give one todo naming ~/install.sh and both casks" "1 1 1 1" \
+    "$(la_run | grep -c '^TODO') $(la_run | grep -c 'Open-or-switch apps missing: Gemini, Outlook\.') $(la_run | grep -c '~/install.sh at a terminal') $(la_run | grep -c 'brew install --cask google-gemini microsoft-outlook$')"
+check "darwin casks include google-gemini (not the unrelated gemini cask) and its cask_apps line" "1 0 1" \
+    "$(render darwin run_onchange_before_00_install_packages.sh.tmpl | grep -cx 'cask "google-gemini"') $(render darwin run_onchange_before_00_install_packages.sh.tmpl | grep -cx 'cask "gemini"') $(grep -c '^"google-gemini" = "Gemini.app"$' .chezmoidata/packages.toml)"
+check "admin casks (pkg installers: Tailscale, Teams, Outlook, Zoom) stay out of brew bundle" 0 \
+    "$(render darwin run_onchange_before_00_install_packages.sh.tmpl | grep -cE '^cask "(tailscale-app|microsoft-teams|microsoft-outlook|zoom)"$')"
+check "admin casks list each cask with its app names, for ~/install.sh" \
+    "tailscale-app|Tailscale.app microsoft-teams|Microsoft Teams.app:Microsoft Teams (work or school).app microsoft-outlook|Microsoft Outlook.app zoom|zoom.us.app" \
+    "$(chezmoi execute-template --source "$PWD" '{{ range .darwin.brew.admin_casks }}{{ .cask }}|{{ join ":" .apps }}
+{{ end }}' | paste -sd' ' -)"
+
+# dotfiles-behind: the shell-start line when the chezmoi source or ~/.cfg is behind (or ahead of) GitHub.
+for host in darwin intel omarchy ubuntu; do
+    check "$host manages dotfiles-behind" yes "$(manages "$host" .local/bin/dotfiles-behind)"
+done
+check "zshrc runs dotfiles-behind in interactive shells, its fetch in the background" \
+    'if [[ -o interactive ]] && (( $+commands[dotfiles-behind] )); then|    dotfiles-behind|    dotfiles-behind --fetch-if-stale < /dev/null > /dev/null 2>&1 &!' \
+    "$(render darwin dot_zshrc.tmpl | grep -A2 -F '(( $+commands[dotfiles-behind] ))' | paste -sd'|' -)"
+db="$work/db"; mkdir -p "$db"
+(
+    cd "$db" && git init -q --bare -b main origin.git && git init -q --bare -b main cfg-origin.git
+    for r in origin cfg-origin; do
+        git clone -q "$r.git" "$r-seed" 2> /dev/null && git -C "$r-seed" -c user.name=t -c user.email=t@e commit --no-verify -q --allow-empty -m one && git -C "$r-seed" push --no-verify -q origin main
+    done
+    git clone -q origin.git source && git clone -q --bare cfg-origin.git cfg
+    git --git-dir=cfg config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' && git --git-dir=cfg fetch -q origin
+    git --git-dir=cfg config branch.main.remote origin && git --git-dir=cfg config branch.main.merge refs/heads/main
+) > /dev/null 2>&1
+db_run() { DOTFILES_BEHIND_SOURCE="$db/source" DOTFILES_BEHIND_CFG="$db/cfg" XDG_STATE_HOME="$db/state" bash dot_local/bin/executable_dotfiles-behind "$@" 2>&1; }
+check "dotfiles-behind: in step is silent at shell start; --fetch says so" "|dotfiles and ~/.cfg: in step with GitHub" \
+    "$(db_run)|$(db_run --fetch | grep -v '^+ ')"
+git -C "$db/origin-seed" -c user.name=t -c user.email=t@e commit --no-verify -q --allow-empty -m two && git -C "$db/origin-seed" push --no-verify -q origin main 2> /dev/null
+git -C "$db/cfg-origin-seed" -c user.name=t -c user.email=t@e commit --no-verify -q --allow-empty -m two && git -C "$db/cfg-origin-seed" push --no-verify -q origin main 2> /dev/null
+check "dotfiles-behind: nothing new before a fetch (no network at shell start)" "" "$(db_run)"
+check "dotfiles-behind --fetch prints each fetch, exactly as run, with no prompts possible" 2 \
+    "$(db_run --fetch | grep -c '^+ env GIT_SSH_COMMAND=ssh\\ -o\\ BatchMode=yes\\ -o\\ ConnectTimeout=10\\ -o\\ ServerAliveInterval=15\\ -o\\ ServerAliveCountMax=2 git .* fetch --quiet origin$')"
+check "dotfiles-behind: both behind, with the command for each" \
+    "dotfiles: 1 new (chezmoi update) · ~/.cfg: 1 new (config pull --rebase origin main)" "$(db_run)"
+git -C "$db/source" pull -q 2> /dev/null; git -C "$db/source" -c user.name=t -c user.email=t@e commit --no-verify -q --allow-empty -m mine
+check "dotfiles-behind: after the pull, a local commit shows as not pushed" \
+    "dotfiles: 1 not pushed · ~/.cfg: 1 new (config pull --rebase origin main)" "$(db_run)"
+git -C "$db/source" reset -q --hard HEAD~2; mkdir -p "$db/state/dotfiles-behind"; touch "$db/state/dotfiles-behind/hold"
+check "dotfiles-behind: a machine that holds changes back is told to pull without applying" 1 \
+    "$(db_run | grep -c '^dotfiles: 1 new (this machine holds changes back: chezmoi git -- pull --ff-only, then review chezmoi diff)')"
+check "dotfiles-behind --fetch-if-stale: no fetch within 6 hours of the last" "" "$(db_run --fetch-if-stale)"
+check "dotfiles-behind --fetch-if-stale: fetches once it is stale" 2 \
+    "$(DOTFILES_BEHIND_STALE_MINUTES=0 DOTFILES_BEHIND_RETRY_MINUTES=0 db_run --fetch-if-stale | grep -c '^+ ')"
+mv "$db/origin.git" "$db/origin-away.git"; rm -f "$db/state/dotfiles-behind/last-fetch" "$db/state/dotfiles-behind/last-try"
+check "dotfiles-behind: a failed fetch is not a fresh one (no stamp), and is retried only after 30 minutes" "fetch failed|no-stamp|" \
+    "$(db_run --fetch-if-stale | grep -o 'fetch failed' | head -1)|$([[ -e "$db/state/dotfiles-behind/last-fetch" ]] && echo stamp || echo no-stamp)|$(db_run --fetch-if-stale)"
+mv "$db/origin-away.git" "$db/origin.git"
+check "dotfiles-behind: another fetch running is left alone" "another fetch is running" \
+    "$(mkdir "$db/state/dotfiles-behind/lock"; db_run --fetch | grep -o 'another fetch is running'; rm -rf "$db/state/dotfiles-behind/lock")"
+check "dotfiles-behind: a fetch never removes a lock that is not its own" yes \
+    "$(mkdir -p "$db/state/dotfiles-behind/lock"; echo 999999 > "$db/state/dotfiles-behind/lock/pid"; db_run --fetch > /dev/null; [[ -d "$db/state/dotfiles-behind/lock" ]] && echo yes; rm -rf "$db/state/dotfiles-behind/lock")"
 
 echo "$pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

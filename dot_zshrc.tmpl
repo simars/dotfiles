@@ -331,6 +331,14 @@ if [[ -o interactive && -z "${ZSH_HIGHLIGHT_VERSION:-}" ]]; then
     unset _plugin
 fi
 
+# 9c. Dotfiles behind GitHub (~/.local/bin/dotfiles-behind): one line when the chezmoi source or ~/.cfg has commits this
+# machine has not pulled, or local ones not pushed, from what the last fetch saw (no network here). The fetch runs in
+# the background at most every 6 hours and never asks for a passphrase. Cheatsheet: "Machines in Step".
+if [[ -o interactive ]] && (( $+commands[dotfiles-behind] )); then
+    dotfiles-behind
+    dotfiles-behind --fetch-if-stale < /dev/null > /dev/null 2>&1 &!
+fi
+
 # 10. Aliases are for interactive shells. Claude Code sources this file in a non-interactive shell and replays every
 # alias into each command it runs, where an alias also blocks a function of the same name (`g() { ...; }` fails to
 # parse). Dropping them here also covers those defined by ~/.zshrc.local and the env files it sources. `config` still

@@ -261,15 +261,18 @@ for local_file in zshrc.local aliases.local; do
     fi
 done
 # Hammerspoon (~/.hammerspoon) runs the window keys, the Caps Lock prefix and the window rescue only once it has been
-# opened; after that it starts at login. Its permission (Device Control and Data Access) cannot be read here and is
-# allowed once by hand (docs/NEW_MACHINE.md).
+# opened; after that it starts at login. Its permission (Device Control and Data Access) is allowed once by hand
+# (docs/NEW_MACHINE.md); macOS cannot be asked here, but Hammerspoon writes whether its Caps Lock tap runs.
 # The first time Hammerspoon is found installed but not running, open it once, so macOS's "downloaded from the
 # Internet" question and the permission prompt appear on screen; never again after that (the state file), and never
 # touching its quarantine flag (Gatekeeper is the user's call).
 check_hammerspoon() {
     local app="${HAMMERSPOON_APP:-/Applications/Hammerspoon.app}" opened="${XDG_STATE_HOME:-$HOME/.local/state}/chezmoi/hammerspoon-opened"
+    local permission="${XDG_STATE_HOME:-$HOME/.local/state}/hammerspoon/permission" # written by window_keys.lua
     if [[ ! -d "$app" ]]; then
         note "Hammerspoon is not installed, so the window keys, the Caps Lock prefix and the Cmd+Ctrl+U window rescue do not work. Fix: brew install --cask hammerspoon{{ if ne .chezmoi.arch "arm64" }} (docs/INTEL_MACS.md){{ end }}"
+    elif pgrep -xq Hammerspoon && [[ "$(cat "$permission" 2> /dev/null)" == missing ]]; then
+        note "Hammerspoon runs without its permission, so the window keys and the Caps Lock prefix do not work. Fix: System Settings > Privacy & Security > Device Control and Data Access (Accessibility before macOS 27): switch Hammerspoon on (~/install.sh at the Mac opens the page)"
     elif pgrep -xq Hammerspoon; then
         echo "OK:   Hammerspoon is running (the window keys, the Caps Lock prefix and the Cmd+Ctrl+U window rescue)"
     elif [[ ! -e "$opened" ]]; then
@@ -303,13 +306,14 @@ check_cleanshot() {
 }
 check_cleanshot
 # Launcher apps (Caps+O, cheatsheet "Open or Switch to an App"): read-only. Teams, Outlook and Zoom are pkg installers
-# that need admin rights, so they are not in brew bundle; one combined to-do lists what is missing. /Applications is
-# looked at directly (mdfind is not reliable over SSH). LAUNCHER_APPS_DIR is for tests.
+# that need admin rights (admin_casks in packages.toml), so they are not in brew bundle: ~/install.sh offers them at a
+# terminal. One combined to-do lists what is missing. /Applications is looked at directly (mdfind is not reliable over
+# SSH). LAUNCHER_APPS_DIR is for tests.
 check_launcher_apps() {
-    local dir="${LAUNCHER_APPS_DIR:-/Applications}" spec name apps cask missing="" casks="" gemini=0
+    local dir="${LAUNCHER_APPS_DIR:-/Applications}" spec name apps cask missing="" casks=""
     for spec in "Claude|Claude.app|claude" "Chrome|Google Chrome.app|google-chrome" "Cursor|Cursor.app|cursor" \
         "VS Code|Visual Studio Code.app|visual-studio-code" "Ghostty|Ghostty.app|ghostty" "Herdr|Herdr.app|herdr-app" \
-        "Antigravity IDE|Antigravity IDE.app|antigravity-ide" "Gemini|Gemini.app|" "Outlook|Microsoft Outlook.app|microsoft-outlook" \
+        "Antigravity IDE|Antigravity IDE.app|antigravity-ide" "Gemini|Gemini.app|google-gemini" "Outlook|Microsoft Outlook.app|microsoft-outlook" \
         "1Password|1Password.app|1password" "Slack|Slack.app|slack" \
         "Teams|Microsoft Teams.app:Microsoft Teams (work or school).app|microsoft-teams" "Zoom|zoom.us.app|zoom"; do
         IFS='|' read -r name apps cask <<< "$spec"
@@ -317,13 +321,10 @@ check_launcher_apps() {
             continue
         fi
         missing+="${missing:+, }$name"
-        if [[ -n "$cask" ]]; then casks+="${casks:+ }$cask"; else gemini=1; fi
+        casks+="${casks:+ }$cask"
     done
     [[ -z "$missing" ]] && return 0
-    local msg="Open-or-switch apps missing: $missing."
-    [[ -n "$casks" ]] && msg+=" Install: brew install --cask $casks"
-    [[ "$gemini" == 1 ]] && msg+="${casks:+.} Gemini: download from https://gemini.google.com/app/download"
-    note "$msg"
+    note "Open-or-switch apps missing: $missing. Install: ~/install.sh at a terminal (Teams, Outlook and Zoom ask for your password), or brew install --cask $casks"
 }
 {{ if eq .chezmoi.arch "arm64" -}}
 check_launcher_apps

@@ -41,15 +41,16 @@ and apps whose config just changed and need a reload. Follow it until it says no
    - It then switches chezmoi to SSH, saves the key's passphrase in the Keychain (`ssh-key-remember`, asks for it once),
      clones `~/.cfg` and runs its installer (`~/guides/install.sh`), which asks about each of: linking this Mac's own
      settings from `~/dotfiles-local`, installing Claude Code and logging in, ai-tooling, the `gh` login, remote access
-     (Remote Login, Touch ID for sudo; sudo) and power (always-on or normal; normal by default). Once `~/.cfg` is
+     (Remote Login, Touch ID for sudo; sudo), power (always-on or normal; normal by default), and the apps whose
+     installers ask for your password (Tailscale, Teams, Outlook, Zoom; an App Store or IT copy is left alone). Once `~/.cfg` is
      checked out, every `chezmoi apply` deploys ai-tooling (`make -C ~/ai-tooling deploy`; a failure lands on the
      to-do list); `make setup` is still how the Copilot CLI install and the `gh` hint run.
    - Every command that changes the Mac is printed (`$ command`) before it runs. It is safe to run again: after any
      stop, fix what it says and run the same command. Later, `~/guides/install.sh` alone repeats the private part.
    - On a work Mac, also create any work env files `~/.zshrc.local` sources. They are never committed.
 3. **Sign in to the apps:** 1Password (then Settings > Developer > Integrate with 1Password CLI, for `op`), Claude,
-   Chrome, Slack, VS Code and Cursor (Settings Sync carries their settings). Tailscale is the one app chezmoi does not
-   install: install it (App Store or standalone) and sign in; the short SSH host names need it.
+   Chrome, Slack, VS Code and Cursor (Settings Sync carries their settings), Tailscale (the short SSH host names need
+   it), Teams, Outlook and Zoom. If the installer skipped Tailscale and the others, `~/install.sh` offers them again.
 4. **Hammerspoon, once.** It runs the window keys (Ctrl+Option+Cmd), the Caps Lock prefix (hold Caps Lock for the
    window keys) and the window rescue (Cmd+Ctrl+U); cheatsheet: "Window Keys" and "Lost and Minimized Windows". Until
    this step none of them work, and Caps Lock stays plain Caps Lock. The first apply opens it for you (once); if it
@@ -57,9 +58,13 @@ and apps whose config just changed and need a reload. Follow it until it says no
    it in System Settings > Privacy & Security > Device Control and Data Access (Accessibility before macOS 27): switch
    Hammerspoon on there, or add it with **+** from `/Applications` if it is not listed. chezmoi's config never asks
    for it (on macOS 27 asking showed the dialog on every config reload). It starts at login after that. The apply
-   lists it while it is not running. Its own settings (Dock icon, console on top) can stay off.
-5. **Desktop apps, at the Mac itself:** run `~/install.sh`; its step 6 does what it can of the two items below and of step 6, and opens the right
-   page for the rest (over SSH it only installs the Superwhisper CLI and names what is left).
+   lists it while it is not running, and while Hammerspoon runs without the permission (it writes whether its Caps
+   Lock tap works to `~/.local/state/hammerspoon/permission`); `~/install.sh` at the Mac then opens the page. Its own settings (Dock icon, console on top) can stay off.
+5. **Desktop apps, at the Mac itself:** run `~/install.sh`; its step 6 does what it can of the two items below and of
+   steps 4, 6, 7 and 9, and opens the right page for the rest: Hammerspoon's permission, CleanShot's shortcuts, the
+   Keyboard settings, Sharing (Remote Management), iTerm2 (its menu item). Each page opens once; Hammerspoon's again
+   while its permission is missing. Over SSH it only installs the Superwhisper CLI and the password apps (with a
+   terminal) and names what is left.
    - **CleanShot X, if this Mac has it:** in its Settings → Shortcuts set **Record Screen** to Ctrl+Option+Cmd+V, so
      Caps+V records (cheatsheet: "Captures"). The apply lists it while the shortcut is not set.
    - **The Herdr app:** open it once so it writes `~/.config/herdr-app/keys.json`, then `chezmoi apply` that file
@@ -70,11 +75,11 @@ and apps whose config just changed and need a reload. Follow it until it says no
    For Apple's dictation, set it to **Control twice** (Keyboard > Dictation > Shortcut) and "Press 🌐 key to" **Start
    Dictation**, then confirm on screen that both Globe twice and Control twice start it (the apply only reads these
    settings and lists the step until both are detected).
-7. **iTerm2, once:** the menu **iTerm2 > Install Claude Code Integration**; choose **Mark Rewritable and Install**.
+7. **iTerm2, once:** the menu **iTerm2 > Install Claude Code Integration** (`~/install.sh` opens iTerm2 for it); choose **Mark Rewritable and Install**.
    Then quit and reopen iTerm2, so it loads the shared global settings (cheatsheet: "Same iTerm2 on Every Mac").
 8. **Warp, if you use it:** Settings > Features > Keys: Left Option is Meta on, Right Option is Meta off. Warp's
    account sync carries it to your other Macs, and chezmoi leaves it alone.
-9. **Screen Sharing control:** System Settings > General > Sharing > **Remote Management** (a script can't turn on
+9. **Screen Sharing control:** System Settings > General > Sharing > **Remote Management** (`~/install.sh` opens the page; a script can't turn on
    screen control). The apply lists it while it is off.
 10. **MCP servers:** with each agent's own command or claude.ai connectors (`~/ai-tooling/docs/MCP_NATIVE_SETUP.md`).
    Never run ai-tooling's retired `make mcp-*`.
@@ -118,7 +123,7 @@ What the list at the end of `chezmoi apply` / `chezmoi update` can name:
 | Kind | Examples | Where it comes from |
 | :--- | :--- | :--- |
 | Requirement warnings | gitleaks missing (fails the apply), old git or mise, SSH passphrase not saved, missing Omarchy packages, runtimes, plugins or guides | `run_after_99_assert_requirements.sh` |
-| Once-per-machine steps not done | no SSH key, `~/.cfg` not cloned, ai-tooling not set up, dotfiles-local links missing (Mac), Hammerspoon not installed or not running (Mac), Superwhisper CLI or first launch missing and Apple dictation keys unconfirmed (Mac), `gh` not on SSH or not logged in, LunarVim not linked (Omarchy) | `run_after_99_assert_requirements.sh` |
+| Once-per-machine steps not done | no SSH key, `~/.cfg` not cloned, ai-tooling not set up, dotfiles-local links missing (Mac), Hammerspoon not installed, not running or without its permission (Mac), open-or-switch apps missing (Mac), Superwhisper CLI or first launch missing and Apple dictation keys unconfirmed (Mac), `gh` not on SSH or not logged in, LunarVim not linked (Omarchy) | `run_after_99_assert_requirements.sh` |
 | No work email answer | `chezmoi init` never got a work email (an init with `--promptDefaults`, or a machine set up before 2026-11-19): `chezmoi init --prompt` | `run_after_99_assert_requirements.sh` |
 | iTerm2 (Mac) | reopen iTerm2 for updated global settings; chezmoi's profile not the default; Claude Code integration missing; macOS still takes Ctrl+Space (settings changed on one Mac only are reported, not listed) | `run_after_96_macos_iterm2.sh` |
 | macOS settings (Mac) | log out and back in after trackpad, scrolling, appearance or Spotlight settings were written; a key `defaults` could not write; Remote Login, Screen Sharing or wake for network access on AC is off | `run_after_97_macos_defaults.sh` |
@@ -128,3 +133,8 @@ What the list at the end of `chezmoi apply` / `chezmoi update` can name:
 Uninstalled project runtimes (`mise-audit`) stay a `WARN:` line above the list, not on it: a pin that can never
 install (an old Ruby) would keep the list from ever saying "Nothing to do". It cannot see sign-ins to apps, Warp's Option setting, MCP connectors or the remote unlock's router steps. Over
 SSH on a Mac it cannot read the Keychain, so the SSH passphrase and `gh` login show as "not checked" there.
+
+## Later: keeping machines in step
+
+After a push, `machines-update` (from any machine) pulls `~/.cfg` and runs `chezmoi update` on every machine, and a
+machine that was off says so in its next shell (`dotfiles-behind`). Cheatsheet: "Machines in Step".

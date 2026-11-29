@@ -79,6 +79,10 @@ fi
 # chezmoi, tmux and Docker helpers
 # ==============================================================================
 alias cz="chezmoi"
+# Every machine in step after a push: the private guide ~/guides/machines (cheatsheet "Machines in Step").
+if [ -x "$HOME/guides/machines/update.sh" ]; then
+    alias machines-update="$HOME/guides/machines/update.sh"
+fi
 alias tm="tmux new-session -A -s main"
 
 # Stop every docker compose project in the subdirectories of the current directory

@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# dotfiles-behind: say when this machine's dotfiles are behind GitHub, so a machine that was off during a rollout
+# (or one you forgot) tells you itself. Cheatsheet: "Machines in Step".
+#
+#   dotfiles-behind                   one line when the chezmoi source or ~/.cfg has commits this machine has not pulled
+#                                     (or local commits not pushed); silent when in step. Instant: no network, it
+#                                     compares with what the last fetch saw. ~/.zshrc runs it in interactive shells.
+#   dotfiles-behind --fetch           fetch both repositories now (printing each command), then the same line, or
+#                                     "in step"
+#   dotfiles-behind --fetch-if-stale  the fetch, only when the last good one is older than 6 hours (after a failed
+#                                     one, such as no network yet, it tries again 30 minutes later); ~/.zshrc runs it in
+#                                     the background, quietly
+#   --dry-run                         with --fetch: print the fetch commands without running them
+#
+# Fetches never ask for anything (no passphrase or password prompt; 10 s to connect) and change no working tree.
+# A machine that holds changes back on purpose (a file "hold" in the state folder) is told how to pull without applying.
+# State: ${XDG_STATE_HOME:-~/.local/state}/dotfiles-behind (last-fetch and last-try stamps, lock, hold). Runs under
+# bash 3.2.
+set -euo pipefail
+
+SOURCE="${DOTFILES_BEHIND_SOURCE:-$HOME/.local/share/chezmoi}"
+CFG="${DOTFILES_BEHIND_CFG:-$HOME/.cfg}"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-behind"
+STALE_MINUTES="${DOTFILES_BEHIND_STALE_MINUTES:-360}"
+RETRY_MINUTES="${DOTFILES_BEHIND_RETRY_MINUTES:-30}"
+
+mode=notice dry=0
+for arg in "$@"; do
+    case "$arg" in
+        --fetch) mode=fetch ;;
+        --fetch-if-stale) mode=stale ;;
+        --dry-run) dry=1 ;;
+        -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "usage: dotfiles-behind [--fetch | --fetch-if-stale] [--dry-run]" >&2; exit 2 ;;
+    esac
+done
+
+# run CMD...: print it shell-quoted, as it runs, then run it (only print it with --dry-run).
+run() {
+    printf '+'; printf ' %q' "$@"; printf '\n'
+    [[ $dry == 1 ]] || "$@"
+}
+
+# counts NAME GIT-ARGS...: "<name> <behind> <ahead>" against the branch's upstream, from the last fetch; nothing when
+# the repository or its upstream is missing.
+counts() {
+    local name="$1" out
+    shift
+    out="$(git "$@" rev-list --left-right --count 'HEAD...@{upstream}' 2> /dev/null)" || return 0
+    # rev-list prints "<ahead> <behind>" (left = HEAD).
+    # shellcheck disable=SC2086 # split "<ahead> <behind>" into two words
+    set -- $out
+    [[ $# == 2 ]] && echo "$name $2 $1"
+}
+
+notice() {
+    local line="" name behind ahead part hold=0
+    [[ -e "$STATE/hold" ]] && hold=1
+    while read -r name behind ahead; do
+        [[ -n "$name" ]] || continue
+        part=""
+        if [[ "$behind" -gt 0 ]]; then
+            if [[ $name == dotfiles && $hold == 1 ]]; then
+                part="$behind new (this machine holds changes back: chezmoi git -- pull --ff-only, then review chezmoi diff)"
+            elif [[ $name == dotfiles ]]; then
+                part="$behind new (chezmoi update)"
+            else
+                part="$behind new (config pull --rebase origin main)"
+            fi
+        fi
+        if [[ "$ahead" -gt 0 ]]; then
+            part="${part:+$part, }$ahead not pushed"
+        fi
+        # shellcheck disable=SC2088 # a label for the reader, not a path
+        [[ $name == cfg ]] && name="~/.cfg"
+        [[ -n "$part" ]] && line="${line:+$line · }$name: $part"
+    done << EOF
+$( [[ -d "$SOURCE/.git" ]] && counts dotfiles -C "$SOURCE"
+   [[ -d "$CFG" ]] && counts cfg --git-dir="$CFG" )
+EOF
+    if [[ -n "$line" ]]; then
+        echo "$line"
+    elif [[ $mode == fetch ]]; then
+        echo "dotfiles and ~/.cfg: in step with GitHub"
+    fi
+    return 0
+}
+
+fetch() {
+    local ok=1
+    mkdir -p "$STATE"
+    # One fetch at a time (many shells start together). The lock holds its owner's PID, and only the owner removes it;
+    # a lock older than 10 minutes is left over from a killed run.
+    find "$STATE" -maxdepth 1 -name lock -mmin +10 -exec rm -rf {} + 2> /dev/null || true
+    mkdir "$STATE/lock" 2> /dev/null || { echo "another fetch is running ($STATE/lock)" >&2; return 0; }
+    echo $$ > "$STATE/lock/pid"
+    trap '[[ "$(cat "$STATE/lock/pid" 2> /dev/null)" == $$ ]] && rm -rf "$STATE/lock"' EXIT
+    touch "$STATE/last-try"
+    export GIT_TERMINAL_PROMPT=0
+    local ssh_cmd='ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=2'
+    if [[ -d "$SOURCE/.git" ]]; then
+        run env GIT_SSH_COMMAND="$ssh_cmd" git -C "$SOURCE" fetch --quiet origin || { ok=0; echo "fetch failed: $SOURCE" >&2; }
+    fi
+    if [[ -d "$CFG" ]]; then
+        run env GIT_SSH_COMMAND="$ssh_cmd" git --git-dir="$CFG" fetch --quiet origin || { ok=0; echo "fetch failed: $CFG" >&2; }
+    fi
+    # Only a fetch that worked counts: after a failed one the next shell tries again (RETRY_MINUTES).
+    if [[ $ok == 1 && $dry == 0 ]]; then touch "$STATE/last-fetch"; fi
+    return 0
+}
+
+case $mode in
+    notice) notice ;;
+    fetch)
+        fetch
+        [[ $dry == 1 ]] || notice
+        ;;
+    stale)
+        if [[ -z "$(find "$STATE/last-fetch" -mmin "-$STALE_MINUTES" 2> /dev/null)" &&
+            -z "$(find "$STATE/last-try" -mmin "-$RETRY_MINUTES" 2> /dev/null)" ]]; then
+            fetch
+        fi
+        ;;
+esac

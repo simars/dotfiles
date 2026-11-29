@@ -57,6 +57,7 @@ casks = [
     "font-jetbrains-mono-nerd-font",
     "ghostty",
     "google-chrome",
+    "google-gemini",
     "hammerspoon",
     "herdr-app",
     "iterm2",
@@ -69,16 +70,36 @@ casks = [
 ]
 # cask_apps: the app each of these casks puts in /Applications. An app already there that Homebrew did not install is
 # adopted (brew install --cask --adopt) before brew bundle runs; one from the App Store is left alone and left out of
-# brew bundle (.chezmoitemplates/adopt-casks.sh). Tailscale stays per Mac (App Store or standalone variant).
+# brew bundle (.chezmoitemplates/adopt-casks.sh).
 [darwin.brew.cask_apps]
 "1password" = "1Password.app"
 "antigravity-ide" = "Antigravity IDE.app"
 claude = "Claude.app"
 cursor = "Cursor.app"
 "google-chrome" = "Google Chrome.app"
+"google-gemini" = "Gemini.app"
 slack = "Slack.app"
 superwhisper = "superwhisper.app"
 "visual-studio-code" = "Visual Studio Code.app"
+# admin_casks: apps whose cask runs a macOS installer package, which asks for the admin password. They stay out of brew
+# bundle (an apply over SSH or without a terminal cannot answer it): ~/install.sh (~/guides, step 6) offers the missing
+# ones at a terminal. An app already in /Applications under any of `apps` counts as present, whoever installed it (the
+# App Store, IT, by hand). The open-or-switch check after every apply (Caps+O) names the missing Teams, Outlook and Zoom.
+[[darwin.brew.admin_casks]]
+cask = "tailscale-app"
+apps = ["Tailscale.app"]
+
+[[darwin.brew.admin_casks]]
+cask = "microsoft-teams"
+apps = ["Microsoft Teams.app", "Microsoft Teams (work or school).app"]
+
+[[darwin.brew.admin_casks]]
+cask = "microsoft-outlook"
+apps = ["Microsoft Outlook.app"]
+
+[[darwin.brew.admin_casks]]
+cask = "zoom"
+apps = ["zoom.us.app"]
 
 # Omarchy: installed only with Omarchy's own commands (`omarchy pkg add`, `omarchy pkg aur add`), never pacman, apt
 # or downloads. Apps that need setup beyond the package (Tailscale, 1Password) are omarchy_installers in omarchy.toml. Omarchy already ships the rest of the Mac list (tmux, neovim, herdr, mise, eza, bat, fd, fzf, ...).

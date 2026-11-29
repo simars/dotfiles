@@ -453,6 +453,25 @@ function M.ownRemap()
   end
 end
 
+-- Whether macOS lets Hammerspoon read the keyboard (Device Control and Data Access; Accessibility before macOS 27): the
+-- Caps Lock tap runs only then. hs.accessibilityState is wrong on macOS 27.2, so ~/install.sh and chezmoi's to-do list
+-- read this file instead: $XDG_STATE_HOME (~/.local/state)/hammerspoon/permission, "allowed" or "missing", written
+-- (atomically) only when it changes. The 5 s watch below restarts the tap, so allowing it later flips the file.
+function M.notePermission(allowed)
+  local state = allowed and "allowed" or "missing"
+  if state == M.permission then return end
+  local home = os.getenv("HOME") or ""
+  local base = os.getenv("XDG_STATE_HOME") or (home .. "/.local/state")
+  if not os.getenv("XDG_STATE_HOME") then hs.fs.mkdir(home .. "/.local") hs.fs.mkdir(base) end
+  local dir = base .. "/hammerspoon"
+  hs.fs.mkdir(dir)
+  local f = io.open(dir .. "/permission.tmp", "w")
+  if not f then return end
+  f:write(state, "\n")
+  f:close()
+  if os.rename(dir .. "/permission.tmp", dir .. "/permission") then M.permission = state end
+end
+
 local function startCapsLayer()
   local types, props = hs.eventtap.event.types, hs.eventtap.event.properties
   M.capsTap = hs.eventtap.new({ types.keyDown, types.keyUp }, function(e)
@@ -467,8 +486,10 @@ local function startCapsLayer()
     return consume
   end):start()
   -- macOS turns an event tap off when a callback is slow, and the Caps release may be lost then: forget the hold.
+  M.notePermission(M.capsTap:isEnabled())
   M.capsWatch = hs.timer.doEvery(5, function()
     if not M.capsTap:isEnabled() then M.capsReset() M.capsTap:start() end
+    M.notePermission(M.capsTap:isEnabled())
   end)
 end
 
