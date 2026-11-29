@@ -1,7 +1,7 @@
 # Omarchy stock configs (snapshots)
 
-Copies of the stock files the shared tmux and Herdr configs were merged from, taken from omarchy 4.5.0-3
-(`/usr/share/omarchy/config/tmux/tmux.conf`, `/usr/share/omarchy/config/herdr/config.toml`).
+Copies of the stock files the shared tmux and Herdr configs were merged from: tmux from omarchy 4.5.0-3, Herdr from
+omarchy 4.6.0rc1-2 (`/usr/share/omarchy/config/tmux/tmux.conf`, `/usr/share/omarchy/config/herdr/config.toml`).
 
 `run_after_95_omarchy_stock_drift.sh.tmpl` compares Omarchy's current stock files with these on every apply on
 Omarchy and prints the difference when an Omarchy update changed them. It never fails the apply. When it reports a
@@ -10,7 +10,8 @@ new stock file here in the same commit.
 
 ## shell/
 
-Omarchy's shell helpers and zsh options, taken from omarchy 4.5.0-3 and omarchy-zsh 1.5.0-2:
+Omarchy's shell helpers and zsh options, taken from omarchy 4.5.0-3 (aliases, herdr, tmux and worktrees refreshed from
+4.6.0rc1-2 on 2026-11-29) and omarchy-zsh 1.5.0-2:
 `/usr/share/omarchy/default/bash/aliases`, `default/bash/fns/{compression,herdr,ssh-port-forwarding,tmux,worktrees}`
 and `/usr/share/omarchy-zsh/shell/zoptions`. `dot_config/zsh/shared-helpers.zsh.tmpl` builds the helper file for hosts
 without Omarchy from them (zoptions: only its fzf key block). The same drift report covers them. When one changes:
