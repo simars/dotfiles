@@ -1581,9 +1581,9 @@ io.write(table.concat(out, "|"))
 EOF_LUA
     }
     check "capture keys with CleanShot: its URLs, V is macOS's recording toolbar, P is the colour panel" \
-        "c=url:cleanshot://capture-area|m=url:cleanshot://all-in-one|p=color:|shift+c=url:cleanshot://capture-fullscreen|v=record:/usr/sbin/screencapture -i -U -J video|x=url:cleanshot://capture-text" "$(cap_actions true)"
+        "c=url:cleanshot://capture-area|m=url:cleanshot://all-in-one|p=color:|shift+c=url:cleanshot://capture-fullscreen|v=record:/usr/sbin/screencapture -i -U -J video -p|x=url:cleanshot://capture-text" "$(cap_actions true)"
     check "capture keys without CleanShot: macOS's own tools; X is screen-text" \
-        "c=cmd:/usr/sbin/screencapture -i -c|m=cmd:/usr/bin/open -a Screenshot|p=color:|shift+c=cmd:/usr/sbin/screencapture -c|v=record:/usr/sbin/screencapture -i -U -J video|x=text:$HOME/.local/bin/screen-text" "$(cap_actions false)"
+        "c=cmd:/usr/sbin/screencapture -i -c|m=cmd:/usr/bin/open -a Screenshot|p=color:|shift+c=cmd:/usr/sbin/screencapture -c|v=record:/usr/sbin/screencapture -i -U -J video -p|x=text:$HOME/.local/bin/screen-text" "$(cap_actions false)"
     # M.start registers the six ids, each with its prefix hotkey too; M.run opens URLs with /usr/bin/open -g (no shell),
     # starts the recording toolbar and stops it with Cmd+Ctrl+Esc while its task runs, runs screen-text and shows its
     # last line, copies the picked colour as #RRGGBB.
@@ -1656,13 +1656,13 @@ EOF_LUA
     }
     check "capture keys start: six ids, each with its prefix hotkey (V too: CleanShot no longer owns Ctrl+Option+Cmd+V)" "c shift+c x v m p" "$(cap_run start)"
     check "capture keys run with CleanShot: open -g URL by task (no shell), V opens macOS's recording toolbar, X opens the URL" \
-        "/usr/bin/open -g cleanshot://capture-area | /usr/sbin/screencapture -i -U -J video | /usr/bin/open -g cleanshot://capture-text" "$(cap_run run-installed)"
+        "/usr/bin/open -g cleanshot://capture-area | /usr/sbin/screencapture -i -U -J video -p | /usr/bin/open -g cleanshot://capture-text" "$(cap_run run-installed)"
     check "capture keys: Ctrl+Option+Cmd+V held by another app: V falls back to Caps only and says so" \
         "c shift+c x v(caps only) m p | alert capture key v: hotkey could not be enabled (another app has the Ctrl+Option+Cmd key; Caps works)" "$(cap_run start-taken)"
     check "capture keys: V while its toolbar task runs presses Cmd+Ctrl+Esc; after it ends, V opens a new toolbar; a failure is named" \
-        "/usr/sbin/screencapture -i -U -J video | post cmd+ctrl+escape | /usr/sbin/screencapture -i -U -J video | post cmd+ctrl+escape | alert Screen recording: screencapture: cannot record" "$(cap_run run-record)"
+        "/usr/sbin/screencapture -i -U -J video -p | post cmd+ctrl+escape | /usr/sbin/screencapture -i -U -J video -p | post cmd+ctrl+escape | alert Screen recording: screencapture: cannot record" "$(cap_run run-record)"
     check "capture keys: a late callback from an old recording does not forget the current one" \
-        "/usr/sbin/screencapture -i -U -J video | /usr/sbin/screencapture -i -U -J video | post cmd+ctrl+escape" "$(cap_run run-record-late)"
+        "/usr/sbin/screencapture -i -U -J video -p | /usr/sbin/screencapture -i -U -J video -p | post cmd+ctrl+escape" "$(cap_run run-record-late)"
     mkdir -p "$work/caphome/.local/bin"; printf '#!/bin/sh\n' > "$work/caphome/.local/bin/screen-text"
     check "capture keys without CleanShot: X runs screen-text and shows its last line (not Cancelled), or its error" \
         "$work/caphome/.local/bin/screen-text  | alert Copied 12 characters | $work/caphome/.local/bin/screen-text  | $work/caphome/.local/bin/screen-text  | alert ocr-image: cannot read a.png" \

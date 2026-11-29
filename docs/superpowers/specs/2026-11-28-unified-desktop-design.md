@@ -89,7 +89,7 @@ MacBooks; may come later for PC keyboards).
 - **Mac:** a Hammerspoon module (in `dot_hammerspoon/`) opens CleanShot's `cleanshot://` links with
   `open -g`. CleanShot (Setapp, `com.getcleanshot.app-setapp`, 5.0.2 on both Macs) has no link that stops a recording,
   so **Caps+V uses CleanShot's own Record Screen shortcut** set to Ctrl+Option+Cmd+V, which starts and stops it.
-  - **Changed 2026-11-28 (later):** Caps+V is macOS's own recording on every Mac (`screencapture -i -U -J video`; Caps+V again
+  - **Changed 2026-11-28 (later):** Caps+V is macOS's own recording on every Mac (`screencapture -i -U -J video -p`; Caps+V again
     presses Cmd+Ctrl+Esc), so nothing in CleanShot is set or checked; Caps+X without CleanShot runs `screen-text`
     (macOS's text recognition). Apple's dictation keys are no longer a to-do.
   - CleanShot keeps its shortcuts as JSON data in its defaults (`LAVAtakeArea` = `{"carbonKey":21,"carbonModifiers":768}`

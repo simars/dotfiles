@@ -2,7 +2,8 @@
 -- record, Caps+M menu, Caps+P colour picker. CleanShot X does C, Shift+C, X and M when installed (checked at each
 -- press, through its cleanshot:// links, which need no setting), else macOS's own tools: X runs ~/.local/bin/screen-text
 -- (macOS's text recognition, ocr-image). V is macOS's own recording on every Mac: the screenshot toolbar in video mode
--- (as Cmd+Shift+5); pressed again while that toolbar's task still runs, it presses Cmd+Ctrl+Esc, macOS's stop-recording
+-- (as Cmd+Shift+5), with -p: saved where macOS's own settings say (its toolbar's Options > Save to; without -p or a file
+-- it fails with "No screen capture file specified"); pressed again while that toolbar's task still runs, it presses Cmd+Ctrl+Esc, macOS's stop-recording
 -- key. Nothing in CleanShot has to be set. The keys are added to window_keys's Caps layer and prefix with its addKey.
 -- Omarchy has the same keys (private guide ~/guides/omarchy/desktop-keys).
 
@@ -11,7 +12,7 @@ local M = {}
 local BUNDLES = { "com.getcleanshot.app-setapp", "pl.maketheweb.cleanshotx" }
 local HOME = os.getenv("HOME") or ""
 local SCREEN_TEXT = HOME .. "/.local/bin/screen-text"
-local RECORD = { "/usr/sbin/screencapture", "-i", "-U", "-J", "video" }
+local RECORD = { "/usr/sbin/screencapture", "-i", "-U", "-J", "video", "-p" }
 
 local function hasCleanShot()
   for _, id in ipairs(BUNDLES) do
