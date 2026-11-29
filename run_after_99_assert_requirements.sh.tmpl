@@ -285,6 +285,20 @@ check_hammerspoon() {
     fi
 }
 check_hammerspoon
+# Privacy permissions this setup needs ([[macos_permissions]] in .chezmoidata/macos.toml): mac-permissions reads
+# macOS's own list (Full Disk Access, which SSH sessions have; elsewhere its last saved check) and this names what is
+# denied or not asked yet, as one to-do. Never asks or changes anything. MAC_PERMISSIONS_BIN is for tests.
+check_permissions() {
+    local bin="${MAC_PERMISSIONS_BIN:-$HOME/.local/bin/mac-permissions}" out rc=0
+    [[ -x "$bin" ]] || return 0
+    out="$("$bin" --brief 2>&1)" || rc=$?
+    case $rc in
+        0) echo "OK:   privacy permissions (mac-permissions)" ;;
+        1) note "Privacy permissions to allow: $(printf '%s\n' "$out" | paste -sd';' - | sed 's/;/; /g'). Fix: at the Mac, mac-permissions --open opens each page" ;;
+        *) echo "NOTE: privacy permissions not checked here: ${out#mac-permissions: }" ;;
+    esac
+}
+check_permissions
 # Text from the screen without CleanShot X (Caps+X, screen-text): run_after_93 builds ~/.local/bin/ocr-image with the
 # Xcode command line tools. CLEANSHOT_APPS_DIR is for tests.
 check_ocr_image() {

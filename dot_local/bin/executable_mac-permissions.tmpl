@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# mac-permissions: the privacy permissions this setup needs ([[macos_permissions]] in .chezmoidata/macos.toml), as
+# macOS's own list has them. macOS lets no script switch a permission on: this reads, reports and opens the pages.
+# Cheatsheet: "Privacy Permissions (macOS)".
+#
+#   mac-permissions            one line per permission: OK, DENIED or NOT ASKED (apps not installed are left out)
+#   mac-permissions --brief    only what needs a hand, one line each (the apply's to-do list reads this)
+#   mac-permissions --open     at the Mac: open the System Settings page of each one that needs a hand
+#   mac-permissions --reset    clear each DENIED answer (tccutil reset), so the app asks again the next time
+#   --dry-run                  with --open or --reset: print the commands only
+#
+# Exit 0: all allowed; 1: something needs a hand; 2: macOS's list cannot be read here and no check was saved.
+# Reading the list needs Full Disk Access: SSH sessions have it, terminal apps usually do not. Each successful read is
+# saved (~/.local/state/mac-permissions/rows) and used, with its time, where the list cannot be read. Read-only except
+# --open and --reset, which print each command (+ ...) first. Runs under bash 3.2.
+set -euo pipefail
+
+mode=report dry=0
+for arg in "$@"; do
+    case $arg in
+        --brief) mode=brief ;;
+        --open) mode=open ;;
+        --reset) mode=reset ;;
+        --dry-run) dry=1 ;;
+        -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "usage: mac-permissions [--brief | --open | --reset] [--dry-run]" >&2; exit 2 ;;
+    esac
+done
+
+# Overrides for tests.
+db="${MAC_PERMISSIONS_DB:-/Library/Application Support/com.apple.TCC/TCC.db}"
+sqlite="${SQLITE3:-/usr/bin/sqlite3}"
+root="${MAC_PERMISSIONS_ROOT:-}"
+opener="${OPEN:-/usr/bin/open}"
+tccutil="${TCCUTIL:-/usr/bin/tccutil}"
+macos="${MACOS_VERSION:-$(sw_vers -productVersion 2> /dev/null || echo 0)}"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/mac-permissions"
+
+# APP|SERVICE|BUNDLE:BUNDLE|PATH:PATH|WHY|ASK, from .chezmoidata/macos.toml.
+entries=(
+{{- range .macos_permissions }}
+    {{ printf "%s|%s|%s|%s|%s|%s" .app .service (join ":" .bundles) (join ":" .paths) .why .ask | squote }}
+{{- end }}
+)
+
+# page SERVICE: the Privacy & Security anchor and the list's name in System Settings (renamed in macOS 27).
+page() {
+    case $1 in
+        Accessibility)
+            if [[ ${macos%%.*} -ge 27 ]]; then echo "Privacy_Accessibility|Device Control and Data Access"
+            else echo "Privacy_Accessibility|Accessibility"; fi ;;
+        ScreenCapture) echo "Privacy_ScreenCapture|Screen & System Audio Recording" ;;
+        Microphone) echo "Privacy_Microphone|Microphone" ;;
+        *) echo "Privacy|$1" ;;
+    esac
+}
+
+# macOS's list: SERVICE|CLIENT|AUTH (auth 0 denied, 2 allowed, 3 limited) for apps known by bundle ID.
+saved=""
+if rows="$("$sqlite" -readonly -separator '|' "$db" "select service, client, auth_value from access where client_type = 0" 2> /dev/null)"; then
+    if [[ $dry == 0 ]]; then
+        mkdir -p "$state"
+        tmp="$(mktemp "$state/rows.XXXXXX")"
+        { printf '# read %s\n' "$(date '+%Y-%m-%d %H:%M')"; printf '%s\n' "$rows"; } > "$tmp"
+        mv "$tmp" "$state/rows"
+    fi
+elif [[ -s "$state/rows" ]]; then
+    rows="$(cat "$state/rows")"
+    saved="$(sed -n '1s/^# read //p' "$state/rows")"
+else
+    echo "mac-permissions: cannot read macOS's permission list here: it needs Full Disk Access (SSH sessions have it; a terminal app only when switched on in Privacy & Security > Full Disk Access). An apply over SSH (machines-update) saves a check this one can use." >&2
+    exit 2
+fi
+
+# lookup SERVICE BUNDLES: "AUTH|CLIENT" of the best answer for any of the bundle IDs, or "" when macOS never asked.
+lookup() {
+    printf '%s\n' "$rows" | awk -F'|' -v s="kTCCService$1" -v b=":$2:" '
+        $1 == s && index(b, ":" $2 ":") && (v == "" || $3 > v) { v = $3; c = $2 }
+        END { if (v != "") print v "|" c }'
+}
+
+# One pass: OK, DENIED or NOT ASKED per installed entry.
+problems=() denied=() ok=0
+for entry in "${entries[@]}"; do
+    IFS='|' read -r app service bundles paths why ask <<< "$entry"
+    installed=""
+    IFS=':' read -r -a candidates <<< "$paths"
+    for p in "${candidates[@]}"; do [[ -d "$root$p" ]] && installed="$p" && break; done
+    [[ -n "$installed" ]] || continue
+    IFS='|' read -r anchor label <<< "$(page "$service")"
+    found="$(lookup "$service" "$bundles")"
+    auth="${found%%|*}" client="${found#*|}"
+    case $auth in
+        2 | 3)
+            ok=$((ok + 1))
+            [[ $mode == report ]] && echo "OK:        $app: $label"
+            ;;
+        0)
+            problems+=("$app|$anchor|$label|$installed|denied")
+            denied+=("$app|$service|$client")
+            case $mode in
+                report) echo "DENIED:    $app: $label ($why). Fix: switch $app on there (mac-permissions --open at the Mac)" ;;
+                brief) echo "$app: $label denied ($why)" ;;
+            esac
+            ;;
+        *)
+            problems+=("$app|$anchor|$label|$installed|not asked")
+            case $mode in
+                report) echo "NOT ASKED: $app: $label ($why). Fix: $ask, or add it with + on that page" ;;
+                brief) echo "$app: $label not asked yet ($why): $ask" ;;
+            esac
+            ;;
+    esac
+done
+
+case $mode in
+    report)
+        [[ -z "$saved" ]] || echo "(From the check saved $saved: this shell cannot read macOS's list, it has no Full Disk Access.)"
+        if [[ ${#problems[@]} -eq 0 ]]; then
+            echo "All $ok permissions are allowed."
+        else
+            echo "${#problems[@]} need a hand: mac-permissions --open (at the Mac) opens each page; --reset makes a denied app ask again."
+        fi
+        ;;
+    brief)
+        [[ -z "$saved" || ${#problems[@]} -eq 0 ]] || echo "(as of the check saved $saved)"
+        ;;
+    open)
+        if [[ ${#problems[@]} -eq 0 ]]; then
+            echo "Nothing to open: every permission this setup needs is allowed."
+            exit 0
+        fi
+        if [[ -n "${SSH_CONNECTION:-}" && $dry == 0 ]]; then
+            echo "mac-permissions --open opens System Settings on the Mac's own screen: run it at the Mac (or add --dry-run)." >&2
+            exit 1
+        fi
+        opened=":"
+        for problem in "${problems[@]}"; do
+            IFS='|' read -r app anchor label installed what <<< "$problem"
+            if [[ $opened != *":$anchor:"* ]]; then
+                url="x-apple.systempreferences:com.apple.preference.security?$anchor"
+                echo "+ $opener '$url'"
+                [[ $dry == 1 ]] || "$opener" "$url"
+                opened+="$anchor:"
+            fi
+            echo "  $label: switch $app on ($what; not listed? + and pick $installed)"
+        done
+        exit 0
+        ;;
+    reset)
+        if [[ ${#denied[@]} -eq 0 ]]; then
+            echo "Nothing to reset: no permission this setup needs is denied."
+            exit 0
+        fi
+        for d in "${denied[@]}"; do
+            IFS='|' read -r app service client <<< "$d"
+            echo "+ $tccutil reset $service $client"
+            [[ $dry == 1 ]] || "$tccutil" reset "$service" "$client" || echo "  tccutil could not reset $app: switch it on in System Settings instead (mac-permissions --open)"
+        done
+        [[ $dry == 1 ]] || echo "Each app asks again the next time it needs the permission."
+        exit 0
+        ;;
+esac
+if [[ ${#problems[@]} -eq 0 ]]; then exit 0; fi
+exit 1

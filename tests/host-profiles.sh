@@ -1805,6 +1805,90 @@ check "screen-text prints each command first, the capture with -i -x into a scra
 : > "$st/text"
 check "screen-text: an area without text says so; pbcopy is never printed" "No text found|0" "$(stx | tail -1)|$(stx | grep -c 'pbcopy')"
 check "screen-text --dry-run runs nothing" "3 no" "$(stx --dry-run | grep -c '^+ ') $([[ -e "$st/log" ]] && echo yes || echo no)"
+# mac-permissions (macOS privacy permissions, [[macos_permissions]] in macos.toml): Macs only. Rendered for a Mac, run
+# with a stub sqlite3 (rows from $mp/rows; $mp/unreadable makes it fail like a shell without Full Disk Access), apps
+# under MAC_PERMISSIONS_ROOT, and stub open and tccutil that log.
+check "mac-permissions on the Macs only" "yes yes no no no" \
+    "$(manages darwin .local/bin/mac-permissions) $(manages intel .local/bin/mac-permissions) $(manages omarchy .local/bin/mac-permissions) $(manages ubuntu .local/bin/mac-permissions) $(manages arch .local/bin/mac-permissions)"
+mp="$work/mp"
+mkdir -p "$mp/bin" "$mp/root/Applications/Hammerspoon.app" "$mp/root/Applications/Setapp/CleanShot X.app" "$mp/root/Applications/1Password.app"
+render darwin dot_local/bin/executable_mac-permissions.tmpl > "$mp/mac-permissions"
+printf '#!/bin/sh\n[ -e "$MP/unreadable" ] && { echo "Error: authorization denied" >&2; exit 1; }\necho "sqlite3 $*" >> "$MP/log"; cat "$MP/rows"\n' > "$mp/bin/sqlite3"
+printf '#!/bin/sh\necho "open $*" >> "$MP/log"\n' > "$mp/bin/open"
+printf '#!/bin/sh\necho "tccutil $*" >> "$MP/log"\n' > "$mp/bin/tccutil"
+chmod +x "$mp/bin/"*
+mpx() { # mpx [VAR=VALUE...] -- ARGS: the script's output, then exit=<code>
+    local env=()
+    rm -f "$mp/log"
+    while [[ $# -gt 0 && "$1" != -- ]]; do env+=("$1"); shift; done
+    [[ "${1:-}" == -- ]] && shift
+    env MP="$mp" MAC_PERMISSIONS_DB="$mp/TCC.db" SQLITE3="$mp/bin/sqlite3" OPEN="$mp/bin/open" TCCUTIL="$mp/bin/tccutil" \
+        MAC_PERMISSIONS_ROOT="$mp/root" MACOS_VERSION=27.2.1 XDG_STATE_HOME="$mp/state" SSH_CONNECTION= ${env[@]+"${env[@]}"} \
+        bash "$mp/mac-permissions" "$@" 2>&1
+    echo "exit=$?"
+}
+mp_rows() { printf '%s\n' "$@" > "$mp/rows"; }
+mp_rows 'kTCCServiceAccessibility|org.hammerspoon.Hammerspoon|2' 'kTCCServiceScreenCapture|org.hammerspoon.Hammerspoon|2' \
+    'kTCCServiceScreenCapture|com.getcleanshot.app-setapp|2' 'kTCCServiceAccessibility|com.1password.1password|2' \
+    'kTCCServiceAccessibility|com.superduper.superwhisper|0'
+check "mac-permissions: all allowed, one line each, apps not installed left out, exit 0" \
+    "OK:        Hammerspoon: Device Control and Data Access|OK:        Hammerspoon: Screen & System Audio Recording|OK:        CleanShot X: Screen & System Audio Recording|OK:        1Password: Device Control and Data Access|All 4 permissions are allowed.|exit=0" \
+    "$(mpx | paste -sd'|' -)"
+check "mac-permissions: reads macOS's list read-only, bundle IDs only" \
+    "sqlite3 -readonly -separator | $mp/TCC.db select service, client, auth_value from access where client_type = 0" "$(cat "$mp/log")"
+check "mac-permissions --brief: nothing when all are allowed" "exit=0" "$(mpx -- --brief)"
+check "mac-permissions: before macOS 27 the list is called Accessibility" 2 "$(mpx MACOS_VERSION=15.5 | grep -c ': Accessibility$')"
+mp_rows 'kTCCServiceAccessibility|org.hammerspoon.Hammerspoon|2' 'kTCCServiceScreenCapture|pl.maketheweb.cleanshotx|2' \
+    'kTCCServiceAccessibility|com.1password.1password|0'
+out="$(mpx)"
+check "mac-permissions: a denied one and one never asked, each with its fix, exit 1" "1 1 1 1|exit=1" \
+    "$(grep -c '^DENIED:    1Password: Device Control and Data Access (filling passwords into apps with Universal Autofill). Fix: switch 1Password on there (mac-permissions --open at the Mac)$' <<< "$out") $(grep -c '^NOT ASKED: Hammerspoon: Screen & System Audio Recording (.*). Fix: press Caps+V once and choose Allow, or add it with + on that page$' <<< "$out") $(grep -c '^OK:        CleanShot X' <<< "$out") $(grep -c '^2 need a hand' <<< "$out")|$(tail -1 <<< "$out")"
+check "mac-permissions --brief: one line per permission that needs a hand" \
+    "Hammerspoon: Screen & System Audio Recording not asked yet (Caps+V recording, and Caps+C and Caps+X without CleanShot X): press Caps+V once and choose Allow|1Password: Device Control and Data Access denied (filling passwords into apps with Universal Autofill)|exit=1" \
+    "$(mpx -- --brief | paste -sd'|' -)"
+check "mac-permissions --open over SSH: refuses, opens nothing" "1 1 no" \
+    "$(mpx SSH_CONNECTION='1 2 3 4' -- --open | grep -c 'run it at the Mac') $(mpx SSH_CONNECTION='1 2 3 4' -- --open | grep -c '^exit=1$') $(grep -q '^open' "$mp/log" && echo yes || echo no)"
+check "mac-permissions --open: each page once, printed first, what to switch on, exit 0" \
+    "+ $mp/bin/open 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'|  Screen & System Audio Recording: switch Hammerspoon on (not asked; not listed? + and pick /Applications/Hammerspoon.app)|+ $mp/bin/open 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'|  Device Control and Data Access: switch 1Password on (denied; not listed? + and pick /Applications/1Password.app)|exit=0|open x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture,open x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" \
+    "$(mpx -- --open | paste -sd'|' -)|$(grep '^open' "$mp/log" | paste -sd, -)"
+check "mac-permissions --open --dry-run: prints, opens nothing (also over SSH)" "2 no" \
+    "$(mpx SSH_CONNECTION='1 2 3 4' -- --open --dry-run | grep -c '^+ ') $(grep -q '^open' "$mp/log" && echo yes || echo no)"
+check "mac-permissions --reset: only the denied one, printed first, by the bundle ID macOS has" \
+    "+ $mp/bin/tccutil reset Accessibility com.1password.1password|Each app asks again the next time it needs the permission.|exit=0|tccutil reset Accessibility com.1password.1password" \
+    "$(mpx -- --reset | paste -sd'|' -)|$(grep '^tccutil' "$mp/log")"
+check "mac-permissions --reset --dry-run: prints, resets nothing" "1 no" \
+    "$(mpx -- --reset --dry-run | grep -c '^+ ') $(grep -q '^tccutil' "$mp/log" && echo yes || echo no)"
+check "mac-permissions: each read is saved whole (time first), nothing left behind" "4 1 rows" \
+    "$(wc -l < "$mp/state/mac-permissions/rows" | tr -d ' ') $(grep -c '^# read [0-9-]* [0-9:]*$' "$mp/state/mac-permissions/rows") $(ls "$mp/state/mac-permissions")"
+touch "$mp/unreadable"
+out="$(mpx)"
+check "mac-permissions without Full Disk Access: the saved check, said so, same findings" "1 1 exit=1" \
+    "$(grep -c "^(From the check saved .*: this shell cannot read macOS's list, it has no Full Disk Access.)$" <<< "$out") $(grep -c '^DENIED:    1Password' <<< "$out") $(tail -1 <<< "$out")"
+check "mac-permissions --brief without Full Disk Access: the findings, then their time" "3 1" \
+    "$(mpx -- --brief | grep -vc '^exit=') $(mpx -- --brief | grep -c '^(as of the check saved ')"
+rm -rf "$mp/state"
+check "mac-permissions without Full Disk Access and no saved check: says why, exit 2" "1|exit=2" \
+    "$(mpx | grep -c '^mac-permissions: cannot read macOS.s permission list here: it needs Full Disk Access')|$(mpx | tail -1)"
+rm -f "$mp/unreadable"
+# The apply's to-do list: one to-do for everything mac-permissions --brief lists; nothing when all are allowed; only a
+# NOTE (not a to-do) where it cannot read the list.
+render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_permissions() {/,/^}/p' > "$work/perm-check.sh"
+check "only the Macs check privacy permissions" "1 0" \
+    "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -cx 'check_permissions') $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -c 'check_permissions')"
+perm_check() { # perm_check EXIT LINE...: check_permissions with a stub mac-permissions that prints the lines
+    local rc="$1"; shift
+    { echo '#!/bin/sh'; for l in "$@"; do printf 'echo %q\n' "$l"; done; echo "exit $rc"; } > "$mp/bin/mac-permissions"
+    chmod +x "$mp/bin/mac-permissions"
+    MAC_PERMISSIONS_BIN="$mp/bin/mac-permissions" bash -c 'note() { echo "NOTE: $1"; todo "$1"; }; todo() { echo "TODO: $1"; }; source "$0"; check_permissions' "$work/perm-check.sh" 2>&1 | paste -sd'|' -
+}
+check "apply: all allowed is one OK line, no to-do" "OK:   privacy permissions (mac-permissions)" "$(perm_check 0)"
+check "apply: what needs a hand is one to-do, joined, with the fix" \
+    "TODO: Privacy permissions to allow: A: x denied; B: y not asked yet. Fix: at the Mac, mac-permissions --open opens each page" \
+    "$(perm_check 1 'A: x denied' 'B: y not asked yet' | tr '|' '\n' | grep '^TODO')"
+check "apply: a list it cannot read is a NOTE, never a to-do" "NOTE: privacy permissions not checked here: cannot read" \
+    "$(perm_check 2 'mac-permissions: cannot read')"
+check "apply: no mac-permissions installed, silent" "" \
+    "$(MAC_PERMISSIONS_BIN="$mp/none" bash -c 'source "$0"; check_permissions' "$work/perm-check.sh" 2>&1)"
 check "screen-text without ocr-image: names the fix, exits 1" "1 1" \
     "$(ST="$st" OCR_IMAGE="$st/none" bash dot_local/bin/executable_screen-text > "$work/st.out" 2>&1; echo $?) $(grep -c 'xcode-select --install' "$work/st.out")"
 check "screen-text leaves no scratch folder behind" "0" "$(mkdir -p "$st/tmp" && TMPDIR="$st/tmp" stx > /dev/null; find "$st/tmp" -mindepth 1 | wc -l | tr -d ' ')"

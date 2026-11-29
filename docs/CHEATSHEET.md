@@ -212,6 +212,29 @@ chezmoi writes macOS's own settings from `[[macos_defaults]]` in `.chezmoidata/m
 * **Remote access is checked, not set:** the same script reports Remote Login (SSH), Screen Sharing and wake for network access on AC, and puts any that is off on the to-do list with its fix (`OK:   remote access: ...` when all are on). Turning them on needs System Settings or sudo, so chezmoi never does it.
 * **List view** applies to folders that never saved their own view; others keep theirs (View > as List, then View > Show View Options > Use as Defaults).
 
+### Privacy Permissions (macOS)
+macOS lets no script switch a privacy permission on, so they are checked instead: `mac-permissions` reads macOS's own list (System Settings > Privacy & Security) for the permissions this setup needs, `[[macos_permissions]]` in `.chezmoidata/macos.toml`. Every apply puts what is denied or not asked yet on its to-do list, as one line.
+
+| App | Permission (its list in System Settings) | Without it |
+| :--- | :--- | :--- |
+| Hammerspoon | Device Control and Data Access (Accessibility before macOS 27) | the Caps keys, the window keys and the Cmd+Ctrl+U window rescue |
+| Hammerspoon | Screen & System Audio Recording | Caps+V recording, and Caps+C and Caps+X without CleanShot X |
+| Superwhisper | Device Control and Data Access | dictated text typed where the cursor is |
+| CleanShot X | Screen & System Audio Recording | Caps+C, Caps+Shift+C, Caps+X and Caps+M through CleanShot X |
+| 1Password | Device Control and Data Access | filling passwords into apps (Universal Autofill) |
+
+| Command | Does |
+| :--- | :--- |
+| `mac-permissions` | one line per permission: `OK`, `DENIED` or `NOT ASKED`, each with its fix (apps not installed are left out); exit 1 when something needs a hand |
+| `mac-permissions --open` | at the Mac: opens the System Settings page of each one that needs a hand and names what to switch on there |
+| `mac-permissions --reset` | clears each denied answer (`tccutil reset SERVICE BUNDLE_ID`), so the app asks again the next time it needs it |
+| `--dry-run` | with `--open` or `--reset`: prints the commands only |
+
+* **Clicked Don't Allow (or Open Settings and lost the page)?** `mac-permissions --open` at the Mac. A denied app is already listed there with its switch off; one never asked can be added with **+**.
+* **Full Disk Access:** reading macOS's list needs it. SSH sessions have it (Remote Login), terminal apps usually do not. Each successful read is saved (`~/.local/state/mac-permissions/rows`) and used, with its time, where the list cannot be read, so a check at the Mac shows the last apply over SSH (`machines-update`) until the next one.
+* **Not checked:** the microphone (Superwhisper asks for it during its own setup): macOS 27 keeps that answer where the list above cannot see it.
+* **~/install.sh** at the Mac offers `mac-permissions --open` while something is missing.
+
 ### Lost and Minimized Windows (macOS and Omarchy)
 Cmd+Tab picks an app, not a window: when every window of the app is minimized, or sits off-screen after a display change, the app comes to the front and nothing shows. These bring the windows back:
 
@@ -268,7 +291,7 @@ Capture keys on the Caps layer (hold Caps Lock; the Ctrl+Option+Cmd prefix on th
 * **Existing keys stay:** Print, Alt+Print, Super+Print, Super+Ctrl+Print and Super+Ctrl+C on Omarchy; Cmd+Shift+3/4/5 on the Mac.
 * **Recording on the Mac:** Caps+V opens macOS's toolbar in video mode: pick the whole screen or an area, then Record. Caps+V again (while that toolbar's task runs) presses **Cmd+Ctrl+Esc**, macOS's stop key, which also works on its own, as does the stop button in the menu bar. The file goes where the toolbar's Options say (its "Save to"). CleanShot's own recorder stays in its menu.
 * **`screen-text`** (Mac): select an area (Esc cancels) and its text goes to the clipboard, read by macOS's own text recognition (`~/.local/bin/ocr-image`, which `chezmoi apply` builds from Swift with the Xcode command line tools); the last line says what happened. `screen-text --dry-run` prints the commands. Caps+X uses it on a Mac without CleanShot X.
-* **Screen Recording permission:** the first time Hammerspoon runs `screencapture` (Caps+V on every Mac; Caps+C or Caps+X without CleanShot), macOS may ask to let Hammerspoon record the screen; allow it once.
+* **Screen Recording permission:** the first time Hammerspoon runs `screencapture` (Caps+V on every Mac; Caps+C or Caps+X without CleanShot), macOS asks: "Hammerspoon is requesting to bypass the system private window picker and directly access your screen and audio". Choose **Allow**. Chose Open Settings instead, or Don't Allow? `mac-permissions --open` at the Mac opens the page (Screen & System Audio Recording: switch Hammerspoon on, then Quit & Reopen). The apply's to-do list names it while it is missing ("Privacy Permissions (macOS)").
 * **If another app holds Ctrl+Option+Cmd+V** (CleanShot's Record Screen shortcut, for example), Hammerspoon says so when it loads and Caps+V still works; clear that shortcut in the other app to get the prefix key back.
 * **Where:** Mac, `~/.hammerspoon/capture_keys.lua` (chezmoi; CleanShot is looked for at each press); Omarchy, the private guide `~/guides/omarchy/desktop-keys` (`setup-guides apply`).
 

@@ -53,6 +53,8 @@ Library/**
 .local/bin/screen-text
 .local/share/ocr-image
 .local/share/ocr-image/**
+# mac-permissions: macOS's privacy permissions (System Settings > Privacy & Security).
+.local/bin/mac-permissions
 {{ end }}
 # foot's settings (selection-target=both): Omarchy only, whose default terminal it is.
 {{ if ne (dig "osRelease" "id" "" .chezmoi) "omarchy" }}

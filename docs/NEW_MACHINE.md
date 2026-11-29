@@ -61,13 +61,14 @@ and apps whose config just changed and need a reload. Follow it until it says no
    lists it while it is not running, and while Hammerspoon runs without the permission (it writes whether its Caps
    Lock tap works to `~/.local/state/hammerspoon/permission`); `~/install.sh` at the Mac then opens the page. Its own settings (Dock icon, console on top) can stay off.
 5. **Desktop apps, at the Mac itself:** run `~/install.sh`; its step 6 does what it can of the two items below and of
-   steps 4, 6, 7 and 9, and opens the right page for the rest: Hammerspoon's permission, Sharing (Remote Management),
-   iTerm2 (its menu item). Each page opens once; Hammerspoon's again
-   while its permission is missing. Over SSH it only installs the Superwhisper CLI and the password apps (with a
+   steps 4, 6, 7 and 9, and opens the right page for the rest: Hammerspoon's permission, the privacy permissions
+   `mac-permissions` finds denied or not asked yet (cheatsheet: "Privacy Permissions (macOS)"), Sharing (Remote
+   Management), iTerm2 (its menu item). Each page opens once; Hammerspoon's and the privacy pages again
+   while still missing. Over SSH it only installs the Superwhisper CLI and the password apps (with a
    terminal) and names what is left.
    - **Captures** need nothing set (cheatsheet: "Captures"): CleanShot X is reached through its links, and Caps+V is
      macOS's own recording. The first Caps+V (and Caps+C or Caps+X on a Mac without CleanShot) may ask to let
-     Hammerspoon record the screen: allow it. Caps+X there needs `~/.local/bin/ocr-image`, which the apply builds (Xcode command line tools).
+     Hammerspoon record the screen ("bypass the system private window picker"): choose Allow. Missed it? `mac-permissions --open`. Caps+X there needs `~/.local/bin/ocr-image`, which the apply builds (Xcode command line tools).
    - **The Herdr app:** open it once and let it install herdr-core (`hc`, which runs its terminals; Homebrew has no
      package for it, Omarchy's `herdr-core` package does) so it writes `~/.config/herdr-app/keys.json`, then `chezmoi apply` that file
      (chezmoi never creates it). The apply lists it while it is missing.
@@ -124,7 +125,7 @@ What the list at the end of `chezmoi apply` / `chezmoi update` can name:
 | Kind | Examples | Where it comes from |
 | :--- | :--- | :--- |
 | Requirement warnings | gitleaks missing (fails the apply), old git or mise, SSH passphrase not saved, missing Omarchy packages, runtimes, plugins or guides | `run_after_99_assert_requirements.sh` |
-| Once-per-machine steps not done | no SSH key, `~/.cfg` not cloned, ai-tooling not set up, dotfiles-local links missing (Mac), Hammerspoon not installed, not running or without its permission (Mac), open-or-switch apps missing (Mac), Superwhisper CLI or first launch missing (Mac), `ocr-image` not built on a Mac without CleanShot X (Caps+X), `gh` not on SSH or not logged in, LunarVim not linked (Omarchy) | `run_after_99_assert_requirements.sh` |
+| Once-per-machine steps not done | no SSH key, `~/.cfg` not cloned, ai-tooling not set up, dotfiles-local links missing (Mac), Hammerspoon not installed, not running or without its permission (Mac), privacy permissions denied or not asked yet (Mac, `mac-permissions`), open-or-switch apps missing (Mac), Superwhisper CLI or first launch missing (Mac), `ocr-image` not built on a Mac without CleanShot X (Caps+X), `gh` not on SSH or not logged in, LunarVim not linked (Omarchy) | `run_after_99_assert_requirements.sh` |
 | No work email answer | `chezmoi init` never got a work email (an init with `--promptDefaults`, or a machine set up before 2026-11-19): `chezmoi init --prompt` | `run_after_99_assert_requirements.sh` |
 | iTerm2 (Mac) | reopen iTerm2 for updated global settings; chezmoi's profile not the default; Claude Code integration missing; macOS still takes Ctrl+Space (settings changed on one Mac only are reported, not listed) | `run_after_96_macos_iterm2.sh` |
 | macOS settings (Mac) | log out and back in after trackpad, scrolling, appearance or Spotlight settings were written; a key `defaults` could not write; Remote Login, Screen Sharing or wake for network access on AC is off | `run_after_97_macos_defaults.sh` |

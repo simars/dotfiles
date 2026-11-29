@@ -158,3 +158,57 @@ keys = [
 [caps_lock_remap]
 src = 30064771129
 dst = 30064771181
+
+# macos_permissions: the privacy permissions (System Settings > Privacy & Security) this setup needs. macOS lets no
+#   script switch one on, so they are only checked: `mac-permissions` (~/.local/bin, Macs) reads macOS's own list
+#   read-only, every apply puts what is denied or not asked yet on its to-do list, and `mac-permissions --open` (at the
+#   Mac) opens each page. Reading the list needs Full Disk Access: SSH sessions have it (Remote Login), terminal apps
+#   usually do not, so each successful read is saved and used where the list cannot be read. Microphone answers live
+#   elsewhere on macOS 27 and are not checked. Cheatsheet: "Privacy Permissions (macOS)". Each entry:
+#     app      the name shown
+#     paths    where the app may be installed; the entry is checked only when one exists
+#     bundles  its bundle IDs (any one counts)
+#     service  macOS's name for the permission, without kTCCService (Accessibility, ScreenCapture)
+#     why      what does not work without it
+#     ask      how to make the app ask, when macOS never asked
+#   No single quotes in the text (the script quotes it with them). 1Password: delete its entry if only the browser
+#   extension is used.
+[[macos_permissions]]
+app = "Hammerspoon"
+paths = ["/Applications/Hammerspoon.app"]
+bundles = ["org.hammerspoon.Hammerspoon"]
+service = "Accessibility"
+why = "the Caps keys, the window keys and the Cmd+Ctrl+U window rescue"
+ask = "open Hammerspoon"
+
+[[macos_permissions]]
+app = "Hammerspoon"
+paths = ["/Applications/Hammerspoon.app"]
+bundles = ["org.hammerspoon.Hammerspoon"]
+service = "ScreenCapture"
+why = "Caps+V recording, and Caps+C and Caps+X without CleanShot X"
+ask = "press Caps+V once and choose Allow"
+
+[[macos_permissions]]
+app = "Superwhisper"
+paths = ["/Applications/superwhisper.app"]
+bundles = ["com.superduper.superwhisper"]
+service = "Accessibility"
+why = "dictated text typed where the cursor is"
+ask = "open Superwhisper and finish its setup"
+
+[[macos_permissions]]
+app = "CleanShot X"
+paths = ["/Applications/Setapp/CleanShot X.app", "/Applications/CleanShot X.app"]
+bundles = ["com.getcleanshot.app-setapp", "pl.maketheweb.cleanshotx"]
+service = "ScreenCapture"
+why = "Caps+C, Caps+Shift+C, Caps+X and Caps+M through CleanShot X"
+ask = "take one screenshot with CleanShot X"
+
+[[macos_permissions]]
+app = "1Password"
+paths = ["/Applications/1Password.app"]
+bundles = ["com.1password.1password"]
+service = "Accessibility"
+why = "filling passwords into apps with Universal Autofill"
+ask = "turn on Universal Autofill in 1Password settings"
