@@ -523,7 +523,7 @@ From Terminal on a fresh Apple-silicon Mac (Intel Macs: `docs/INTEL_MACS.md`):
 bash <(curl -fsSL https://raw.githubusercontent.com/simars/dotfiles/main/bootstrap/macos.sh)
 ```
 
-Command Line Tools (macOS's dialog, then run it again), Homebrew, the SSH key (stops until `~/.ssh/id_rsa` is there),
+Homebrew (its installer brings the Command Line Tools) and chezmoi from it, the SSH key (stops until `~/.ssh/id_rsa` is there),
 `chezmoi init --apply` (apps, macOS settings, Ctrl+Space off, iTerm2's default profile, `gh` over SSH, Hammerspoon
 opened once), GitHub over SSH and the passphrase, then `~/.cfg` and its installer (`~/guides/install.sh`: dotfiles-local
 links, Claude Code, ai-tooling, `gh` login, remote access, power; it asks). Every command is printed before it runs;

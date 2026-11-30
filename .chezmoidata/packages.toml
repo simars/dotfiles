@@ -5,6 +5,7 @@ formulae = [
     "bat",
     "bitwarden-cli",
     "btop",
+    "chezmoi",
     "colima",
     "coreutils",
     "curl",

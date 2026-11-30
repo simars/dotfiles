@@ -1390,20 +1390,21 @@ check "bootstrap/omarchy.sh prints each command it runs (run helper)" "1 1 1" \
     "$(grep -c '^run() {' bootstrap/omarchy.sh) $(grep -c '^run omarchy pkg add chezmoi git$' bootstrap/omarchy.sh) $(grep -c '^    run git clone --bare' bootstrap/omarchy.sh)"
 check "bootstrap/omarchy.sh leaves the .cfg settings and guides to the installer" 0 \
     "$(grep -cE 'setup-guides" apply|config status.showUntrackedFiles|set-upstream-to' bootstrap/omarchy.sh)"
-# New Mac: bootstrap/macos.sh, run with stand-ins (uname, xcode-select, brew, curl, chezmoi, ssh, git, ssh-key-remember)
+# New Mac: bootstrap/macos.sh, run with stand-ins (uname, brew, chezmoi, ssh, git, ssh-key-remember)
 # in a scratch HOME; BREW_PREFIX points at a scratch Homebrew; BOOTSTRAP_ASSUME_TTY stands in for a terminal.
 check "bootstrap/macos.sh is valid bash" "" "$(bash -n bootstrap/macos.sh 2>&1)"
 if command -v shellcheck > /dev/null 2>&1; then
     check "bootstrap/macos.sh passes shellcheck" "" "$(shellcheck -S warning bootstrap/macos.sh 2>&1)"
 fi
 bm="$work/bm"
-bm_reset() { # bm_reset [nokey]: a Mac with the Command Line Tools and Homebrew, and ~/.ssh with the key unless nokey
+bm_reset() { # bm_reset [nokey]: a Mac with Homebrew and its chezmoi, and ~/.ssh with the key unless nokey
     rm -rf "$bm"; mkdir -p "$bm/bin" "$bm/home/.local/bin" "$bm/brew/bin"
     [[ "${1:-}" == nokey ]] || { mkdir -p "$bm/home/.ssh"; touch "$bm/home/.ssh/id_rsa"; }
-    printf '#!/bin/sh\nprintf "export PATH=%s/brew/bin:\\$PATH\\n"\n' "$bm" > "$bm/brew/bin/brew"
+    printf '#!/bin/sh\necho "chezmoi $*" >> "$BM/log"\nmkdir -p "$HOME/.local/share/chezmoi/.git"\n' > "$bm/chezmoi"
+    cp "$bm/chezmoi" "$bm/brew/bin/chezmoi"
+    # brew shellenv puts the scratch Homebrew first; brew install chezmoi installs the stand-in.
+    printf '#!/bin/sh\ncase "$1" in\n  shellenv) printf "export PATH=%s/brew/bin:\\$PATH\\n" ;;\n  install) echo "brew $*" >> "$BM/log"; cp "$BM/chezmoi" "$BM/brew/bin/chezmoi" ;;\nesac\n' "$bm" > "$bm/brew/bin/brew"
     printf '#!/bin/sh\ncase "$1" in -s) echo "${UNAME_S:-Darwin}" ;; -m) echo "${UNAME_M:-arm64}" ;; esac\n' > "$bm/bin/uname"
-    printf '#!/bin/sh\n[ "$1" = -p ] && { echo /Library/Developer/CommandLineTools; exit 0; }\necho "xcode-select $*" >> "$BM/log"\n' > "$bm/bin/xcode-select"
-    printf '#!/bin/sh\necho "chezmoi $*" >> "$BM/log"\nmkdir -p "$HOME/.local/share/chezmoi/.git"\n' > "$bm/bin/chezmoi"
     printf '#!/bin/sh\n[ -n "${GH_REJECT:-}" ] && { echo "git@github.com: Permission denied (publickey)."; exit 255; }\necho "Hi! You'"'"'ve successfully authenticated, but GitHub does not provide shell access."\n' > "$bm/bin/ssh"
     printf '#!/bin/sh\necho "ssh-key-remember" >> "$BM/log"\n' > "$bm/home/.local/bin/ssh-key-remember"
     cat > "$bm/bin/git" << 'EOF_GIT'
@@ -1414,7 +1415,7 @@ case " $* " in
   *) echo "git $*" >> "$BM/log" ;;
 esac
 EOF_GIT
-    chmod +x "$bm/bin/"* "$bm/brew/bin/brew" "$bm/home/.local/bin/ssh-key-remember"
+    chmod +x "$bm/bin/"* "$bm/chezmoi" "$bm/brew/bin/"* "$bm/home/.local/bin/ssh-key-remember"
 }
 # shellcheck disable=SC2119,SC2120 # macboot passes its own arguments on; most calls have none
 macboot() { BM="$bm" HOME="$bm/home" BREW_PREFIX="$bm/brew" PATH="$bm/bin:/usr/bin:/bin" bash bootstrap/macos.sh "$@" 2>&1; echo "exit=$?"; }
@@ -1438,6 +1439,16 @@ check "bootstrap/macos.sh: chezmoi, passphrase, SSH remote (after GitHub accepts
     "$(cut -d' ' -f1-2 "$bm/log" | sed -E 's/^(chezmoi|ssh-key-remember|installer ran).*/\1/; s/^git (-C|clone).*/git \1/; s/^git clone$/git clone --bare/' | paste -sd'|' -)|$(tail -1 "$bm/out")"
 check "bootstrap/macos.sh prints each command before it runs" "1 1 1 1 1" \
     "$(grep -c '^    \$ ssh -o StrictHostKeyChecking=accept-new -T git@github.com' "$bm/out") $(grep -c '^    \$ git -C .* remote set-url origin git@github.com:simars/dotfiles.git' "$bm/out") $(grep -c '^    \$ .*ssh-key-remember' "$bm/out") $(grep -c '^    \$ git clone --bare git@github.com:simars/.cfg.git' "$bm/out") $(grep -c '^    \$ bash <(git --git-dir=.*/.cfg show HEAD:guides/install.sh)' "$bm/out")"
+# Homebrew's installer installs the Command Line Tools itself; chezmoi comes from Homebrew, so brew upgrade keeps it
+# current (get.chezmoi.io's copy in ~/.local/bin never updated).
+check "bootstrap/macos.sh leaves the Command Line Tools to Homebrew and never downloads chezmoi itself" "0 0" \
+    "$(grep -c 'xcode-select' bootstrap/macos.sh) $(grep -c 'curl -fsLS get.chezmoi.io' bootstrap/macos.sh)"
+bm_reset
+rm "$bm/brew/bin/chezmoi"
+BOOTSTRAP_ASSUME_TTY=1 macboot > "$bm/out"
+check "bootstrap/macos.sh without Homebrew's chezmoi: brew install chezmoi first (printed), then chezmoi init" \
+    "brew install chezmoi|chezmoi init --apply https://github.com/simars/dotfiles.git|1|exit=0" \
+    "$(sed -n 1,2p "$bm/log" | paste -sd'|' -)|$(grep -c '^    \$ brew install chezmoi$' "$bm/out")|$(tail -1 "$bm/out")"
 bm_reset
 check "bootstrap/macos.sh without a terminal lists the steps and changes nothing" "no-log|exit=0|1" \
     "$(macboot < /dev/null > "$bm/out"; [[ -e "$bm/log" ]] && echo logged || echo no-log)|$(tail -1 "$bm/out")|$(grep -c 'run it in a terminal' "$bm/out")"
@@ -1516,6 +1527,21 @@ check "requirement check: once it passes, the kept Brewfile goes and the check s
     "$(bundle_out)|$([[ -e "$ad/state/brew-bundle/Brewfile" ]] && echo kept || echo gone)"
 check "darwin requirement check runs check_brew_bundle; Intel has no package step" "1 0" \
     "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -c '^check_brew_bundle$') $(render intel run_after_99_assert_requirements.sh.tmpl | grep -c '^check_brew_bundle$')"
+# chezmoi comes from Homebrew (bootstrap/macos.sh, packages.toml); the old bootstrap's get.chezmoi.io copy in
+# ~/.local/bin is never updated and comes first on PATH, so the requirement check names it until it is removed.
+check "darwin Homebrew formulae include chezmoi" 1 "$(render darwin run_onchange_before_00_install_packages.sh.tmpl | grep -cx 'brew "chezmoi"')"
+render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_chezmoi_copy() {/,/^}/p' > "$ad/chezmoi-copy.sh"
+mkdir -p "$ad/cc/home/.local/bin" "$ad/cc/brew"
+printf '#!/bin/sh\necho "chezmoi version v2.73.2, commit x"\n' > "$ad/cc/home/.local/bin/chezmoi"
+printf '#!/bin/sh\necho "chezmoi version v2.74.2, commit y"\n' > "$ad/cc/brew/chezmoi"
+chmod +x "$ad/cc/home/.local/bin/chezmoi" "$ad/cc/brew/chezmoi"
+cc_out() { HOME="$ad/cc/home" BREW_CHEZMOI="$ad/cc/brew/chezmoi" bash -c 'note() { echo "NOTE: $1"; }; source "$0"; check_chezmoi_copy' "$ad/chezmoi-copy.sh" 2>&1 | paste -sd'|' -; }
+check "requirement check: an old chezmoi in ~/.local/bin hiding Homebrew's is named, with both versions and the fix" \
+    "NOTE: ~/.local/bin/chezmoi (2.73.2, from get.chezmoi.io, never updated) comes before Homebrew's chezmoi (2.74.2, kept current by brew upgrade). Fix: rm ~/.local/bin/chezmoi" \
+    "$(cc_out)"
+check "requirement check: no copy in ~/.local/bin, or no Homebrew chezmoi yet: nothing said" "|" \
+    "$(rm "$ad/cc/home/.local/bin/chezmoi"; cc_out)|$(cp "$ad/cc/brew/chezmoi" "$ad/cc/home/.local/bin/chezmoi"; rm "$ad/cc/brew/chezmoi"; cc_out)"
+check "darwin requirement check runs check_chezmoi_copy" 1 "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -c '^check_chezmoi_copy$')"
 check "darwin casks include Hammerspoon" 1 "$(render darwin run_onchange_before_00_install_packages.sh.tmpl | grep -cx 'cask "hammerspoon"')"
 check "the Mac requirement check names Hammerspoon; only Intel points to INTEL_MACS.md" "1 0 1" \
     "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -c 'cask hammerspoon"$') $(render darwin run_after_99_assert_requirements.sh.tmpl | grep -c 'hammerspoon (docs/INTEL_MACS.md)') $(render intel run_after_99_assert_requirements.sh.tmpl | grep -c 'hammerspoon (docs/INTEL_MACS.md)')"

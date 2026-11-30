@@ -27,8 +27,8 @@ and apps whose config just changed and need a reload. Follow it until it says no
    ```bash
    bash <(curl -fsSL https://raw.githubusercontent.com/simars/dotfiles/main/bootstrap/macos.sh)
    ```
-   - It installs the Command Line Tools (macOS's dialog: finish it, then run the same command again) and Homebrew
-     (asks for your password), stops until `~/.ssh/id_rsa` is there (it prints the copy command), then runs
+   - It installs Homebrew (asks for your password; its installer also installs the Command Line Tools) and chezmoi
+     from Homebrew (so `brew upgrade` keeps it current), stops until `~/.ssh/id_rsa` is there (it prints the copy command), then runs
      `chezmoi init --apply` (chezmoi's four questions: Git email and name, work email or `none`, work GitHub orgs).
      The answers stay in `~/.config/chezmoi/chezmoi.toml`, never in the repository; change them later with
      `chezmoi init --prompt`, then `chezmoi apply`.

@@ -9,7 +9,7 @@ Step by step, with what is yours to do: [`docs/NEW_MACHINE.md`](docs/NEW_MACHINE
 # Omarchy, from a terminal on the machine (stops until your SSH key is copied in, then continues):
 bash <(curl -fsSL https://raw.githubusercontent.com/simars/dotfiles/main/bootstrap/omarchy.sh)
 
-# Apple-silicon Mac, from Terminal (Command Line Tools, Homebrew, then stops until your SSH key is copied in):
+# Apple-silicon Mac, from Terminal (Homebrew with the Command Line Tools, chezmoi, then stops until your SSH key is copied in):
 bash <(curl -fsSL https://raw.githubusercontent.com/simars/dotfiles/main/bootstrap/macos.sh)
 ```
 

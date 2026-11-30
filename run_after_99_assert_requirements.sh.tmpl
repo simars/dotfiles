@@ -412,9 +412,19 @@ check_brew_bundle() {
         note "Some Homebrew packages failed to install at the last package step. Fix: brew bundle --no-upgrade --file=$kept (the next apply checks again)"
     fi
 }
+# chezmoi comes from Homebrew (bootstrap/macos.sh, packages.toml). The old bootstrap installed get.chezmoi.io's copy
+# into ~/.local/bin, which nothing updates and which comes first on PATH.
+check_chezmoi_copy() {
+    local copy="$HOME/.local/bin/chezmoi" brew_chezmoi="${BREW_CHEZMOI:-/opt/homebrew/bin/chezmoi}"
+    local version='{ sub(/^v/, "", $3); sub(/,$/, "", $3); print $3 }' # "chezmoi version v2.74.2, ..." -> 2.74.2
+    [[ -x "$copy" && -x "$brew_chezmoi" ]] || return 0
+    # shellcheck disable=SC2088 # a literal ~ for display
+    note "~/.local/bin/chezmoi ($("$copy" --version 2> /dev/null | awk "$version"), from get.chezmoi.io, never updated) comes before Homebrew's chezmoi ($("$brew_chezmoi" --version 2> /dev/null | awk "$version"), kept current by brew upgrade). Fix: rm ~/.local/bin/chezmoi"
+}
 if command -v brew &> /dev/null; then
 check_casks /Applications
 check_brew_bundle
+check_chezmoi_copy
 fi
 {{- end }}
 {{- end }}

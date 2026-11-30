@@ -3,20 +3,20 @@
 #
 #   bash <(curl -fsSL https://raw.githubusercontent.com/simars/dotfiles/main/bootstrap/macos.sh)
 #
-# Safe to run again: every step checks first and skips what is done, so after a stop (the Command Line Tools dialog,
-# the SSH key) fix the cause and run the same command. It pauses only where you must act: the Command Line Tools
-# dialog, Homebrew's password, the SSH key (copied by hand), chezmoi's four questions, the key's passphrase, and the
-# questions of ~/.cfg's installer. Every command that changes the Mac is printed (as "$ command") before it runs.
+# Safe to run again: every step checks first and skips what is done, so after a stop (the SSH key) fix the cause and
+# run the same command. It pauses only where you must act: Homebrew's password (its installer also installs the
+# Command Line Tools), the SSH key (copied by hand), chezmoi's four questions, the key's passphrase, and the questions
+# of ~/.cfg's installer. Every command that changes the Mac is printed (as "$ command") before it runs.
 #
-#   1. Command Line Tools               xcode-select --install (macOS's dialog), then run this again
-#   2. Homebrew                         Homebrew's own installer
-#   3. SSH key                          copied by hand to ~/.ssh/id_rsa (the script stops and says how)
-#   4. dotfiles, packages, apps,        chezmoi init --apply (public repository, https): Homebrew packages and apps,
+#   1. Homebrew and chezmoi             Homebrew's own installer (with the Command Line Tools), then
+#                                       brew install chezmoi (so brew upgrade keeps it current)
+#   2. SSH key                          copied by hand to ~/.ssh/id_rsa (the script stops and says how)
+#   3. dotfiles, packages, apps,        chezmoi init --apply (public repository, https): Homebrew packages and apps,
 #      macOS settings                   macOS settings, LunarVim, mise runtimes
-#   5. GitHub over SSH                  chezmoi's remote switched to SSH; the passphrase saved once (ssh-key-remember)
-#   6. ~/.cfg and the rest              the private repository's installer (~/guides/install.sh): ~/dotfiles-local
+#   4. GitHub over SSH                  chezmoi's remote switched to SSH; the passphrase saved once (ssh-key-remember)
+#   5. ~/.cfg and the rest              the private repository's installer (~/guides/install.sh): ~/dotfiles-local
 #                                       links, Claude Code and ai-tooling, gh login, remote access, power; it asks
-#   7. summary                          chezmoi apply's to-do list
+#   6. summary                          chezmoi apply's to-do list
 #
 # Intel Macs are set up by hand (docs/INTEL_MACS.md). docs/NEW_MACHINE.md, section A, has what stays yours to do.
 # Runs under macOS's own bash 3.2.
@@ -38,7 +38,7 @@ run() { printf '    $ %s\n' "$*"; "$@"; } # print the command, then run it
 [[ $EUID -ne 0 ]] || die "run it as yourself, not root."
 if [[ ! -t 0 && -z "${BOOTSTRAP_ASSUME_TTY:-}" ]]; then # tests set BOOTSTRAP_ASSUME_TTY
     cat << 'EOF'
-This sets up a new Mac in 7 steps: Command Line Tools, Homebrew, SSH key (copied by hand), chezmoi (dotfiles, apps,
+This sets up a new Mac in 6 steps: Homebrew and chezmoi, SSH key (copied by hand), chezmoi init (dotfiles, apps,
 macOS settings), GitHub over SSH, ~/.cfg and its installer, summary. It asks questions and passwords,
 so run it in a terminal:
   bash <(curl -fsSL https://raw.githubusercontent.com/simars/dotfiles/main/bootstrap/macos.sh)
@@ -47,19 +47,10 @@ EOF
     exit 0
 fi
 
-# 1. Command Line Tools
-step "1/7 Command Line Tools"
-if xcode-select -p > /dev/null 2>&1; then
-    echo "    done"
-else
-    run xcode-select --install
-    die "finish macOS's Command Line Tools dialog, then run this again."
-fi
-
-# 2. Homebrew
-step "2/7 Homebrew"
+# 1. Homebrew (its installer installs the Command Line Tools when they are missing), then chezmoi from it
+step "1/6 Homebrew and chezmoi"
 if [[ -x "$BREW_PREFIX/bin/brew" ]]; then
-    echo "    done"
+    echo "    Homebrew: done"
 else
     # Printed by hand: run would print the whole installer script that $(curl ...) expands to.
     # shellcheck disable=SC2016 # printed as written, not expanded
@@ -68,9 +59,15 @@ else
 fi
 eval "$("$BREW_PREFIX/bin/brew" shellenv)"
 export PATH="$HOME/.local/bin:$PATH"
+# Homebrew's chezmoi, not get.chezmoi.io's copy in ~/.local/bin, which nothing ever updates.
+if [[ -x "$BREW_PREFIX/bin/chezmoi" ]]; then
+    echo "    chezmoi: done"
+else
+    run brew install chezmoi || die "brew install chezmoi failed; fix what it reports, then run this again."
+fi
 
-# 3. SSH key, copied by hand
-step "3/7 SSH key"
+# 2. SSH key, copied by hand
+step "2/6 SSH key"
 if [[ ! -f "$HOME/.ssh/id_rsa" ]]; then
     # A new Mac has no ~/.ssh, and scp into a missing folder fails.
     run install -m 700 -d "$HOME/.ssh"
@@ -87,19 +84,16 @@ fi
 run chmod 700 "$HOME/.ssh"
 run chmod 600 "$HOME/.ssh/id_rsa"
 
-# 4. Dotfiles, packages, apps, macOS settings
-step "4/7 Dotfiles, packages, apps and macOS settings (chezmoi)"
+# 3. Dotfiles, packages, apps, macOS settings
+step "3/6 Dotfiles, packages, apps and macOS settings (chezmoi)"
 if [[ -d "$SOURCE/.git" ]]; then
     run chezmoi update || die "chezmoi update failed; fix what it reports, then run this again."
-elif command -v chezmoi > /dev/null 2>&1; then
-    run chezmoi init --apply "$REPO_HTTPS" || die "chezmoi init failed; fix what it reports, then run this again."
 else
-    echo "    \$ sh -c \"\$(curl -fsLS get.chezmoi.io)\" -- -b \"\$HOME/.local/bin\" init --apply $REPO_HTTPS"
-    sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" init --apply "$REPO_HTTPS" || die "chezmoi init failed; fix what it reports, then run this again."
+    run chezmoi init --apply "$REPO_HTTPS" || die "chezmoi init failed; fix what it reports, then run this again."
 fi
 
-# 5. GitHub over SSH
-step "5/7 GitHub over SSH"
+# 4. GitHub over SSH
+step "4/6 GitHub over SSH"
 # Saves the passphrase in the login Keychain once (it says so if already saved); asks for it here.
 run "$HOME/.local/bin/ssh-key-remember" || echo "    ssh-key-remember did not finish; the agent will ask for the passphrase instead."
 # GitHub's test login always exits 1 (no shell), so judge by its message, not the exit status.
@@ -113,8 +107,8 @@ else
     die "GitHub does not accept ~/.ssh/id_rsa over SSH yet (ssh -T git@github.com). Check the key, then run this again."
 fi
 
-# 6. The private ~/.cfg repository, then its installer for the rest (it asks before each step and prints its commands)
-step "6/7 ~/.cfg and the rest (~/guides/install.sh)"
+# 5. The private ~/.cfg repository, then its installer for the rest (it asks before each step and prints its commands)
+step "5/6 ~/.cfg and the rest (~/guides/install.sh)"
 if [[ ! -d "$HOME/.cfg" ]]; then
     run git clone --bare "$CFG_SSH" "$HOME/.cfg" || die "cloning $HOME/.cfg failed (is the SSH key on GitHub?); fix it, then run this again."
 fi
@@ -124,8 +118,8 @@ installer="$(git --git-dir="$HOME/.cfg" show HEAD:guides/install.sh 2> /dev/null
 printf '    $ bash <(git --git-dir=%s/.cfg show HEAD:guides/install.sh)\n' "$HOME"
 bash <(printf '%s\n' "$installer") || echo "    The installer reported a step that failed (above); fix it, then run this bootstrap again."
 
-# 7. Summary
-step "7/7 Summary"
+# 6. Summary
+step "6/6 Summary"
 run chezmoi apply || true
 cat << 'EOF'
 
