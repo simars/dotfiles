@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Before chezmoi writes anything: record a checksum of each config file run_after_99 watches with reload_hint, so its
+# reload hints name only what this apply changed, never a file an app rewrote itself since the last apply. Prints
+# nothing. Keep the list in step with run_after_99's reload_hint lines (same paths, same jq filter); tests check.
+set -uo pipefail
+
+{{ template "after-apply.sh" . }}
+reload_record "$HOME/.config/ghostty/config"
+{{- if ne .chezmoi.os "darwin" }}
+reload_record "$HOME/.config/foot/foot.ini"
+{{- end }}
+reload_record "$HOME/.config/herdr/config.toml"
+reload_record "$HOME/.config/tmux/tmux.conf"
+reload_record "$HOME/.claude/settings.json"
+reload_record "$HOME/.copilot/settings.json"
+reload_record "$HOME/.cursor/cli-config.json" '.editor.vimMode'
+reload_record "$HOME/.gemini/antigravity-cli/settings.json"
+reload_record "$HOME/.codex/config.toml"
+for startup_file in .zshrc .zprofile .aliases; do
+    reload_record "$HOME/$startup_file"
+done
+exit 0

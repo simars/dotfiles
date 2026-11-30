@@ -2611,24 +2611,51 @@ nothing="==> Nothing to do on this machine after this apply."
 check "after apply: an empty list says so" "$nothing" "$(aa_run print_todo)"
 check "after apply: items numbered, a repeated one listed once" "==> To do on this machine after this apply:|    1. a|    2. b" "$(aa_run 'todo a; todo b; todo a; print_todo')"
 check "after apply: the list is removed once printed" 0 "$(find "$aa/cache" -name 'after-apply.*' | wc -l | tr -d ' ')"
+# reload_record (run_before_00_reload_baselines.sh, before chezmoi writes anything) records each watched file;
+# reload_hint (run_after_99) compares with that record and never writes it, so only a change this apply made counts,
+# not one the app made itself since the last apply.
 printf 'one\n' > "$aa/home/app.conf"
-check "reload hint: the first apply only records the file" "$nothing" "$(aa_run 'reload_hint "$HOME/app.conf" app "reload app"; print_todo')"
-check "reload hint: unchanged file, nothing to do" "$nothing" "$(aa_run 'reload_hint "$HOME/app.conf" app "reload app"; print_todo')"
+check "reload hint: no record (the before script did not run), nothing to do" "$nothing" "$(aa_run 'reload_hint "$HOME/app.conf" app "reload app"; print_todo')"
+check "reload hint: unchanged by this apply, nothing to do" "$nothing" "$(aa_run 'reload_record "$HOME/app.conf"; reload_hint "$HOME/app.conf" app "reload app"; print_todo')"
+check "reload record prints nothing" "" "$(aa_run 'reload_record "$HOME/app.conf"')"
 printf 'two\n' > "$aa/home/app.conf"
-check "reload hint: changed file, app running" "==> To do on this machine after this apply:|    1. reload app" "$(aa_run 'reload_hint "$HOME/app.conf" app "reload app"; print_todo')"
-printf 'three\n' > "$aa/home/app.conf"
-check "reload hint: changed file, app not running" "$nothing" "$(PGREP_EXIT=1 aa_run 'reload_hint "$HOME/app.conf" app "reload app"; print_todo')"
-printf 'four\n' > "$aa/home/app.conf"
-check "reload hint: no process to test" "==> To do on this machine after this apply:|    1. reload shells" "$(PGREP_EXIT=1 aa_run 'reload_hint "$HOME/app.conf" "" "reload shells"; print_todo')"
+check "reload hint: the app changed its file before this apply, nothing to do" "$nothing" "$(aa_run 'reload_record "$HOME/app.conf"; reload_hint "$HOME/app.conf" app "reload app"; print_todo')"
+check "reload hint: this apply changed the file, app running" "==> To do on this machine after this apply:|    1. reload app" "$(aa_run 'reload_record "$HOME/app.conf"; printf "three\n" > "$HOME/app.conf"; reload_hint "$HOME/app.conf" app "reload app"; print_todo')"
+check "reload hint: reading the record does not rewrite it" "==> To do on this machine after this apply:|    1. reload app" "$(aa_run 'reload_hint "$HOME/app.conf" app "reload app"; print_todo')"
+check "reload hint: this apply changed the file, app not running" "$nothing" "$(PGREP_EXIT=1 aa_run 'reload_record "$HOME/app.conf"; printf "four\n" > "$HOME/app.conf"; reload_hint "$HOME/app.conf" app "reload app"; print_todo')"
+check "reload hint: no process to test" "==> To do on this machine after this apply:|    1. reload shells" "$(PGREP_EXIT=1 aa_run 'reload_record "$HOME/app.conf"; printf "five\n" > "$HOME/app.conf"; reload_hint "$HOME/app.conf" "" "reload shells"; print_todo')"
+check "reload record: a missing file is recorded as absent" "absent" "$(aa_run 'reload_record "$HOME/new.conf"' > /dev/null; cat "$aa/state/chezmoi-after-apply/new.conf")"
+check "reload hint: this apply created the file" "==> To do on this machine after this apply:|    1. reload new" "$(aa_run 'reload_record "$HOME/new.conf"; printf "x\n" > "$HOME/new.conf"; reload_hint "$HOME/new.conf" app "reload new"; print_todo')"
+check "reload hint: this apply removed the file, nothing to do" "$nothing" "$(aa_run 'reload_record "$HOME/new.conf"; rm "$HOME/new.conf"; reload_hint "$HOME/new.conf" app "reload new"; print_todo')"
 # A JSON file its app also writes (Cursor's agent rewrites its caches at every start): with a jq filter only the picked
-# keys count. Switching an existing record to a filter records once and reports nothing.
+# keys count, in their own record (<file>@keys). A record kept without the filter is not compared with one.
 printf '{"editor":{"vimMode":true},"cache":1}\n' > "$aa/home/cur.json"
-aa_run 'reload_hint "$HOME/cur.json" app "restart cur"; print_todo' > /dev/null
-check "reload hint with keys: switching to a filter only records" "$nothing" "$(aa_run 'reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
-printf '{"editor":{"vimMode":true},"cache":2}\n' > "$aa/home/cur.json"
-check "reload hint with keys: the app's own keys changed, nothing to do" "$nothing" "$(aa_run 'reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
-printf '{"editor":{"vimMode":false},"cache":2}\n' > "$aa/home/cur.json"
-check "reload hint with keys: a picked key changed, to do" "==> To do on this machine after this apply:|    1. restart cur" "$(aa_run 'reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
+check "reload hint with keys: a record without the filter does not count" "$nothing" "$(aa_run 'reload_record "$HOME/cur.json"; printf "{\"editor\":{\"vimMode\":false}}\n" > "$HOME/cur.json"; reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
+printf '{"editor":{"vimMode":true},"cache":1}\n' > "$aa/home/cur.json"
+check "reload hint with keys: this apply changed only the app's own keys, nothing to do" "$nothing" "$(aa_run 'reload_record "$HOME/cur.json" .editor.vimMode; printf "{\"editor\":{\"vimMode\":true},\"cache\":2}\n" > "$HOME/cur.json"; reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
+check "reload hint with keys: this apply changed a picked key, to do" "==> To do on this machine after this apply:|    1. restart cur" "$(aa_run 'reload_record "$HOME/cur.json" .editor.vimMode; printf "{\"editor\":{\"vimMode\":false},\"cache\":2}\n" > "$HOME/cur.json"; reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
+# The before script records every file run_after_99 watches, with the same jq filter, on each platform.
+for host in darwin omarchy; do
+    before="$(render "$host" run_before_00_reload_baselines.sh.tmpl)"
+    missing=""
+    while IFS= read -r line; do
+        args="${line#*reload_hint }"
+        path="${args%% *}"
+        want="reload_record $path"
+        filter_re="\" ('\\.[^']*')\$"
+        [[ ! "$line" =~ $filter_re ]] || want="$want ${BASH_REMATCH[1]}"
+        grep -qF -- "$want" <<< "$before" || missing="$missing $path"
+    done < <(render "$host" run_after_99_assert_requirements.sh.tmpl | grep -E '^ *reload_hint "')
+    check "$host: the before script records every file the requirement check watches" "" "$missing"
+    mkdir -p "$aa/before-$host/home/.claude"; printf '{}\n' > "$aa/before-$host/home/.claude/settings.json"
+    check "$host: the before script runs silently and records each file" "|exit=0|absent|$(cksum < "$aa/before-$host/home/.claude/settings.json")" \
+        "$(HOME="$aa/before-$host/home" XDG_STATE_HOME="$aa/before-$host/state" CHEZMOI_CACHE_DIR="$aa/before-$host/cache" bash -c "$before" 2>&1; echo "|exit=$?|$(cat "$aa/before-$host/state/chezmoi-after-apply/.codex_config.toml")|$(cat "$aa/before-$host/state/chezmoi-after-apply/.claude_settings.json")")"
+done
+before="$(render omarchy run_before_00_reload_baselines.sh.tmpl)"
+for path in .claude/settings.json .copilot/settings.json .cursor/cli-config.json .gemini/antigravity-cli/settings.json .codex/config.toml; do
+    check "omarchy before script records ~/$path" 1 "$(grep -cF "reload_record \"\$HOME/$path\"" <<< "$before")"
+done
+check "omarchy before script records Cursor's vimMode with its filter" 1 "$(grep -cF "reload_record \"\$HOME/.cursor/cli-config.json\" '.editor.vimMode'" <<< "$before")"
 check "requirement check watches only Cursor's vimMode" 1 "$(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -cF "reload_hint \"\$HOME/.cursor/cli-config.json\" cursor-agent \"Cursor's agent settings changed: restart open cursor-agent sessions to pick them up\" '.editor.vimMode'")"
 # Antigravity's `agy` is a symlink to the binary `antigravity`, so the process may carry either name: run_after_99 passes
 # an ERE alternation as PROCESS. A pgrep stand-in that matches like the real one (-x: whole name; -f: the command line)
@@ -2644,7 +2671,7 @@ PGREP
 chmod +x "$aa/psbin/pgrep"
 ps_hint() { # ps_hint "name|command line": does the Antigravity hint fire with that process running?
     printf 'a\n' > "$aa/home/ag.json"
-    AA_PS="$1" aa_run 'PATH="'"$aa"'/psbin:$PATH"; reload_hint "$HOME/ag.json" "(agy|antigravity)" "restart agy"; print_todo' > /dev/null
+    AA_PS="$1" aa_run 'reload_record "$HOME/ag.json"' > /dev/null
     printf 'b\n' > "$aa/home/ag.json"
     AA_PS="$1" aa_run 'PATH="'"$aa"'/psbin:$PATH"; reload_hint "$HOME/ag.json" "(agy|antigravity)" "restart agy"; print_todo' | grep -c 'restart agy'
     rm -f "$aa/state/chezmoi-after-apply/ag.json"

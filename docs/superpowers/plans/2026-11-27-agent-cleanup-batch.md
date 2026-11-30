@@ -40,21 +40,23 @@
 - Create: `run_before_00_reload_baselines.sh.tmpl`
 - Test: `tests/host-profiles.sh` (the `aa_run` / `reload hint` block, about lines 1794–1837)
 
+> **Done 2026-11-30, adapted:** since this plan, `reload_hint` gained a jq filter (`<file>@keys` records, Cursor's `.editor.vimMode`), which fixed only Cursor's case. `reload_record FILE [JQ]` takes the same filter, so both scripts compute the same record; a record kept without the filter is never compared with one. Instead of a fixed path list in the test, a test checks that the before script records every path (and filter) `run_after_99` passes to `reload_hint`, on darwin and omarchy. AGENTS.md 3.5 and the cheatsheet's "After every apply" say so.
+
 **Interfaces:**
 - Produces: `reload_record FILE`. Writes one line to `$XDG_STATE_HOME/chezmoi-after-apply/<path-with-slashes-as-underscores>` (same path `reload_hint` uses today). The line is the word `absent` when `FILE` is missing, otherwise `cksum`'s output. Prints nothing.
 - Produces: `reload_hint FILE PROCESS MESSAGE` reads that record and does not write it. No record, or a missing `FILE`: return 0. Record differs from the current checksum, and the process test passes (unchanged: empty `PROCESS` skips it; otherwise `pgrep -x` or `pgrep -f "^([^ ]*/)?$process( |$)"`): `todo MESSAGE`.
 - The before script includes `after-apply.sh` and calls `reload_record` once for each path `run_after_99_assert_requirements.sh.tmpl` passes to `reload_hint`: Ghostty, foot, Herdr, tmux, the five agent settings files, and `.zshrc`, `.zprofile`, `.aliases`. It prints nothing.
 
-- [ ] **Step 1: Write the failing tests** in `tests/host-profiles.sh`. Replace the "first apply only records" sequence. With the existing `aa_run` helper:
+- [x] **Step 1: Write the failing tests** in `tests/host-profiles.sh`. Replace the "first apply only records" sequence. With the existing `aa_run` helper:
   - `reload_record` then `reload_hint` on an unchanged file prints the nothing-to-do line.
   - Change the file, call `reload_record` again, then `reload_hint`: nothing to do (the rewrite happened before this apply).
   - `reload_record`, then change the file, then `reload_hint` while the process is "running": the to-do line. With `PGREP_EXIT=1`: nothing to do. With `PROCESS ""`: the to-do, even when pgrep would fail.
   - Update `ps_hint` so it records checksum `a`, then changes the file to `b` without recording again, and still expects the Antigravity hint once.
   - Render `run_before_00_reload_baselines.sh.tmpl` on omarchy and assert it contains `reload_record` for `~/.claude/settings.json`, `~/.copilot/settings.json`, `~/.cursor/cli-config.json`, the Antigravity settings path, and `~/.codex/config.toml`.
-- [ ] **Step 2: Run** `bash tests/host-profiles.sh`. Expected: FAIL on the new checks.
-- [ ] **Step 3: Implement** `reload_record` and the new `reload_hint` comparison. Update the comment at the top of `after-apply.sh`: the hint fires when this apply changed the file. Add the before script.
-- [ ] **Step 4: Run** `bash tests/host-profiles.sh`. Expected: `0 failed`.
-- [ ] **Step 5: Commit** in the chezmoi worktree: `fix: reload hints only when this apply changed the file`.
+- [x] **Step 2: Run** `bash tests/host-profiles.sh`. Expected: FAIL on the new checks.
+- [x] **Step 3: Implement** `reload_record` and the new `reload_hint` comparison. Update the comment at the top of `after-apply.sh`: the hint fires when this apply changed the file. Add the before script.
+- [x] **Step 4: Run** `bash tests/host-profiles.sh`. Expected: `0 failed`.
+- [x] **Step 5: Commit** in the chezmoi worktree: `fix: reload hints only when this apply changed the file`.
 
 ### Task 2: Usability keys stay chezmoi's, including local and env paths
 
