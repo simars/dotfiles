@@ -1376,7 +1376,7 @@ check "bootstrap/omarchy.sh prints the installer line readably (not /dev/fd)" 1 
 check "bootstrap/omarchy.sh prints each command it runs (run helper)" "1 1 1" \
     "$(grep -c '^run() {' bootstrap/omarchy.sh) $(grep -c '^run omarchy pkg add chezmoi git$' bootstrap/omarchy.sh) $(grep -c '^    run git clone --bare' bootstrap/omarchy.sh)"
 check "bootstrap/omarchy.sh leaves the .cfg settings and guides to the installer" 0 \
-    "$(grep -cE 'setup-guides\" apply|config status.showUntrackedFiles|set-upstream-to' bootstrap/omarchy.sh)"
+    "$(grep -cE 'setup-guides" apply|config status.showUntrackedFiles|set-upstream-to' bootstrap/omarchy.sh)"
 # New Mac: bootstrap/macos.sh, run with stand-ins (uname, xcode-select, brew, curl, chezmoi, ssh, git, ssh-key-remember)
 # in a scratch HOME; BREW_PREFIX points at a scratch Homebrew; BOOTSTRAP_ASSUME_TTY stands in for a terminal.
 check "bootstrap/macos.sh is valid bash" "" "$(bash -n bootstrap/macos.sh 2>&1)"
