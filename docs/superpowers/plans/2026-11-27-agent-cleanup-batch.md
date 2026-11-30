@@ -186,6 +186,8 @@
 
 ### Task 8: An unchanged Claude settings file is mode 0600
 
+> **Done 2026-11-30, as planned.** `chmod` left the mtime alone on this machine (checked with `stat`). AI_TOOLING.md says the file is mode 600.
+
 **Files:**
 - Modify: `~/ai-tooling/scripts/lib/symlinks.sh` (`merge_settings`, the unchanged branch)
 - Test: `~/ai-tooling/scripts/tests/test_settings_merge.sh` (test 12, about line 217)
@@ -195,13 +197,15 @@
 - Do not chmod a symlink (that branch does not take the unchanged path).
 - The status line stays `  = <path> (unchanged)`.
 
-- [ ] **Step 1: Change the failing assertion** in test 12: after the second `merge_settings`, mode is `600`, mtime is unchanged, and `cmp` still matches. The setup `chmod 640` stays, so a file that was looser gets tightened.
-- [ ] **Step 2: Run** `bash ~/ai-tooling/scripts/tests/test_settings_merge.sh`. Expected: FAIL (mode stays `640`).
-- [ ] **Step 3: `chmod 600`** on the unchanged branch, after the `cmp` succeeds, only when `! -L` and `-f`.
-- [ ] **Step 4: Re-run.** Expected: pass. Confirm mtime is unchanged on this machine (`stat` before and after); `chmod` does not update mtime.
-- [ ] **Step 5: Commit** from `$HOME`: `fix: tighten an unchanged Claude settings file to 0600`.
+- [x] **Step 1: Change the failing assertion** in test 12: after the second `merge_settings`, mode is `600`, mtime is unchanged, and `cmp` still matches. The setup `chmod 640` stays, so a file that was looser gets tightened.
+- [x] **Step 2: Run** `bash ~/ai-tooling/scripts/tests/test_settings_merge.sh`. Expected: FAIL (mode stays `640`).
+- [x] **Step 3: `chmod 600`** on the unchanged branch, after the `cmp` succeeds, only when `! -L` and `-f`.
+- [x] **Step 4: Re-run.** Expected: pass. Confirm mtime is unchanged on this machine (`stat` before and after); `chmod` does not update mtime.
+- [x] **Step 5: Commit** from `$HOME`: `fix: tighten an unchanged Claude settings file to 0600`.
 
 ### Task 9: A real host.md is not a standing to-do
+
+> **Done 2026-11-30, as planned.** AI_TOOLING.md never called this case a warning, so it did not change.
 
 **Files:**
 - Modify: `~/ai-tooling/scripts/lib/symlinks.sh` (`claude_host_rule_link`)
@@ -212,13 +216,15 @@
 - A real file is still never replaced (the existing test "a hand-written host.md is never replaced" stays).
 - Replace `warn "$dst is a real file; left unchanged"` with `echo "  = $dst is a real file; left unchanged"`. The line has no `⚠`, so deploy does not turn it into a to-do. Return 0, as today.
 
-- [ ] **Step 1: Extend the hand-written test:** deploy output contains `is a real file; left unchanged` and does not contain `⚠`.
-- [ ] **Step 2: Run** `bash ~/ai-tooling/scripts/tests/test_claude_host_rules.sh`. Expected: FAIL.
-- [ ] **Step 3: Change the echo.**
-- [ ] **Step 4: Re-run.** Expected: `PASS test_claude_host_rules`.
-- [ ] **Step 5: Commit** from `$HOME`: `fix: a hand-written Claude host.md is not a standing warning`.
+- [x] **Step 1: Extend the hand-written test:** deploy output contains `is a real file; left unchanged` and does not contain `⚠`.
+- [x] **Step 2: Run** `bash ~/ai-tooling/scripts/tests/test_claude_host_rules.sh`. Expected: FAIL.
+- [x] **Step 3: Change the echo.**
+- [x] **Step 4: Re-run.** Expected: `PASS test_claude_host_rules`.
+- [x] **Step 5: Commit** from `$HOME`: `fix: a hand-written Claude host.md is not a standing warning`.
 
 ### Task 10: Shellcheck notes and the stray grep escape
+
+> **Done 2026-11-30, narrowed:** the chezmoi grep escape was already fixed in 6af9191, so there is no chezmoi commit. The shellcheck findings had moved (SC2016 at four stub lines, one of them from Task 4, and a new SC2015 on the herdr-app `--dry-run` check), and `test_claude_host_rules.sh` had the same SC2154 trap; all are fixed. `run_real` drops its unused `"$@"`.
 
 **Files:**
 - Modify: `~/ai-tooling/scripts/tests/test_deploy.sh` (the eight shellcheck notes: SC2154 at the EXIT trap, SC2120/SC2119 on `run_real`, SC2088 on the two `~/.claude` fail strings, SC2016 on two single-quoted strings)
@@ -228,10 +234,10 @@
 - Behavior stays. For SC2154, initialize `status=0` before the trap. For SC2120/SC2119, give `run_real` its arguments only if callers pass them; if the empty call is the point, a one-line disable comment is the fix. For SC2088, the two hits are fail messages: use `$H` in the message. For SC2016, if the single quotes are the assertion's literal text, a disable comment on that line is the fix, not double quotes.
 - The chezmoi pattern becomes `'setup-guides" apply|config status.showUntrackedFiles|set-upstream-to'` so grep does not see a backslash before a quote. The count the test expects does not change.
 
-- [ ] **Step 1: Run** `shellcheck -f gcc ~/ai-tooling/scripts/tests/test_deploy.sh` and `bash tests/host-profiles.sh` once so the current pass is known.
-- [ ] **Step 2: Apply** the fixes above.
-- [ ] **Step 3: Run** `shellcheck -f gcc ~/ai-tooling/scripts/tests/test_deploy.sh` (no output), `bash ~/ai-tooling/scripts/tests/test_deploy.sh`, and `bash tests/host-profiles.sh`. Expected: shellcheck silent, deploy test pass, `0 failed`. Also `grep -n 'setup-guides' tests/host-profiles.sh` shows no `\\"`.
-- [ ] **Step 4: Commit** the chezmoi line in the worktree (`test: drop a stray grep escape`) and the shellcheck edits from `$HOME` (`test: quiet shellcheck in the deploy tests`).
+- [x] **Step 1: Run** `shellcheck -f gcc ~/ai-tooling/scripts/tests/test_deploy.sh` and `bash tests/host-profiles.sh` once so the current pass is known.
+- [x] **Step 2: Apply** the fixes above.
+- [x] **Step 3: Run** `shellcheck -f gcc ~/ai-tooling/scripts/tests/test_deploy.sh` (no output), `bash ~/ai-tooling/scripts/tests/test_deploy.sh`, and `bash tests/host-profiles.sh`. Expected: shellcheck silent, deploy test pass, `0 failed`. Also `grep -n 'setup-guides' tests/host-profiles.sh` shows no `\\"`.
+- [x] **Step 4: Commit** the chezmoi line in the worktree (`test: drop a stray grep escape`) and the shellcheck edits from `$HOME` (`test: quiet shellcheck in the deploy tests`).
 
 ## Self-review
 
