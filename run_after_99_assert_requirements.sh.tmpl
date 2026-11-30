@@ -552,7 +552,10 @@ reload_hint "$HOME/.config/herdr/config.toml" herdr "Herdr's config changed: run
 # so an app update's new default keys never arrive by themselves: report each new version once.
 check_herdr_app_keys() {
     local bundle="${HERDR_APP_BUNDLE:-/Applications/Herdr.app}" bin="" version="" state="$HOME/.local/state/chezmoi" last tmp
-    bin="$(PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" command -v herdr-app 2> /dev/null)" || bin=""
+    # Homebrew's folders too: an apply over SSH has a short PATH. Tests set HERDR_APP_SEARCH_PATH empty, so a real
+    # herdr-app on the Mac running them does not win over their stand-in.
+    local search="${HERDR_APP_SEARCH_PATH-/opt/homebrew/bin:/usr/local/bin}"
+    bin="$(PATH="${search:+$search:}$PATH" command -v herdr-app 2> /dev/null)" || bin=""
     if [[ -z "$bin" && -x "$bundle/Contents/MacOS/Herdr" ]]; then
         bin="$bundle/Contents/MacOS/Herdr"
     fi

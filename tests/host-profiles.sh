@@ -3051,6 +3051,9 @@ done
 render omarchy run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_herdr_app_keys() {/,/^}/p' > "$work/hak.sh"
 check "both OSes run the Herdr app keys check" "yes yes" \
     "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -q '^check_herdr_app_keys$' && echo yes || echo no) $(render omarchy run_after_99_assert_requirements.sh.tmpl | grep -q '^check_herdr_app_keys$' && echo yes || echo no)"
+check "herdr app keys: Homebrew's folders are searched by default (an apply over SSH has a short PATH)" 1 \
+    "$(grep -c 'HERDR_APP_SEARCH_PATH-/opt/homebrew/bin:/usr/local/bin' "$work/hak.sh")"
+export HERDR_APP_SEARCH_PATH="" # the stand-in, never a real herdr-app on the Mac running the tests
 ha="$work/ha"; mkdir -p "$ha/bin" "$ha/home" "$ha/nobundle" "$ha/empty"
 printf '#!/bin/sh\necho "herdr-app $HA_VERSION"\n' > "$ha/bin/herdr-app"; chmod +x "$ha/bin/herdr-app"
 ha_run() { HA_VERSION="$1" HOME="$ha/home" HERDR_APP_BUNDLE="$ha/nobundle/Herdr.app" PATH="$ha/bin:$PATH" bash -c 'note() { echo "NOTE: $1"; todo "$1"; }; todo() { echo "TODO: $1"; }; source "$0"; check_herdr_app_keys' "$work/hak.sh" 2>&1 | grep '^TODO' | paste -sd'|' -; }
