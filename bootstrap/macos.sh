@@ -72,6 +72,8 @@ export PATH="$HOME/.local/bin:$PATH"
 # 3. SSH key, copied by hand
 step "3/7 SSH key"
 if [[ ! -f "$HOME/.ssh/id_rsa" ]]; then
+    # A new Mac has no ~/.ssh, and scp into a missing folder fails.
+    run install -m 700 -d "$HOME/.ssh"
     cat >&2 << 'EOF'
 No ~/.ssh/id_rsa yet. Copy your key here by hand, then run this command again:
   - from another of your machines, if this Mac already accepts SSH logins (System Settings > General > Sharing >
@@ -98,7 +100,6 @@ fi
 
 # 5. GitHub over SSH
 step "5/7 GitHub over SSH"
-run git -C "$SOURCE" remote set-url origin "$REPO_SSH"
 # Saves the passphrase in the login Keychain once (it says so if already saved); asks for it here.
 run "$HOME/.local/bin/ssh-key-remember" || echo "    ssh-key-remember did not finish; the agent will ask for the passphrase instead."
 # GitHub's test login always exits 1 (no shell), so judge by its message, not the exit status.
@@ -106,6 +107,8 @@ echo '    $ ssh -o StrictHostKeyChecking=accept-new -T git@github.com' # (adds G
 github_reply="$(ssh -o StrictHostKeyChecking=accept-new -T git@github.com 2>&1 || true)"
 if [[ "$github_reply" == *"successfully authenticated"* ]]; then
     echo "    GitHub accepts this key over SSH."
+    # Only now: an SSH remote before GitHub accepts the key would make the next run's chezmoi update fail instead.
+    run git -C "$SOURCE" remote set-url origin "$REPO_SSH"
 else
     die "GitHub does not accept ~/.ssh/id_rsa over SSH yet (ssh -T git@github.com). Check the key, then run this again."
 fi

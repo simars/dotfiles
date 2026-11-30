@@ -1384,14 +1384,14 @@ if command -v shellcheck > /dev/null 2>&1; then
     check "bootstrap/macos.sh passes shellcheck" "" "$(shellcheck -S warning bootstrap/macos.sh 2>&1)"
 fi
 bm="$work/bm"
-bm_reset() { # bm_reset [nokey]: a Mac with the Command Line Tools and Homebrew, and the SSH key unless nokey
-    rm -rf "$bm"; mkdir -p "$bm/bin" "$bm/home/.ssh" "$bm/home/.local/bin" "$bm/brew/bin"
-    [[ "${1:-}" == nokey ]] || touch "$bm/home/.ssh/id_rsa"
+bm_reset() { # bm_reset [nokey]: a Mac with the Command Line Tools and Homebrew, and ~/.ssh with the key unless nokey
+    rm -rf "$bm"; mkdir -p "$bm/bin" "$bm/home/.local/bin" "$bm/brew/bin"
+    [[ "${1:-}" == nokey ]] || { mkdir -p "$bm/home/.ssh"; touch "$bm/home/.ssh/id_rsa"; }
     printf '#!/bin/sh\nprintf "export PATH=%s/brew/bin:\\$PATH\\n"\n' "$bm" > "$bm/brew/bin/brew"
     printf '#!/bin/sh\ncase "$1" in -s) echo "${UNAME_S:-Darwin}" ;; -m) echo "${UNAME_M:-arm64}" ;; esac\n' > "$bm/bin/uname"
     printf '#!/bin/sh\n[ "$1" = -p ] && { echo /Library/Developer/CommandLineTools; exit 0; }\necho "xcode-select $*" >> "$BM/log"\n' > "$bm/bin/xcode-select"
     printf '#!/bin/sh\necho "chezmoi $*" >> "$BM/log"\nmkdir -p "$HOME/.local/share/chezmoi/.git"\n' > "$bm/bin/chezmoi"
-    printf '#!/bin/sh\necho "Hi! You'"'"'ve successfully authenticated, but GitHub does not provide shell access."\n' > "$bm/bin/ssh"
+    printf '#!/bin/sh\n[ -n "${GH_REJECT:-}" ] && { echo "git@github.com: Permission denied (publickey)."; exit 255; }\necho "Hi! You'"'"'ve successfully authenticated, but GitHub does not provide shell access."\n' > "$bm/bin/ssh"
     printf '#!/bin/sh\necho "ssh-key-remember" >> "$BM/log"\n' > "$bm/home/.local/bin/ssh-key-remember"
     cat > "$bm/bin/git" << 'EOF_GIT'
 #!/bin/bash
@@ -1412,10 +1412,16 @@ check "bootstrap/macos.sh off macOS stops" "exit=1" "$(UNAME_S=Linux BOOTSTRAP_A
 bm_reset nokey
 check "bootstrap/macos.sh without the SSH key: stops before chezmoi, naming the copy command, nothing run" "1|exit=1|no-log" \
     "$(BOOTSTRAP_ASSUME_TTY=1 macboot > "$bm/out"; grep -c 'install -m 600 <copy>/id_rsa' "$bm/out")|$(tail -1 "$bm/out")|$([[ -e "$bm/log" ]] && echo logged || echo no-log)"
+# A new Mac has no ~/.ssh: the scp hint copies into it, so it must exist (700) when the script stops for the key.
+check "bootstrap/macos.sh without the SSH key: ~/.ssh is there for the scp hint, mode 700" "700" \
+    "$(stat -c %a "$bm/home/.ssh" 2> /dev/null || stat -f %Lp "$bm/home/.ssh" 2> /dev/null || echo missing)"
+bm_reset
+check "bootstrap/macos.sh when GitHub refuses the key: stops, and the dotfiles remote stays https (a re-run can still pull)" "0|exit=1" \
+    "$(GH_REJECT=1 BOOTSTRAP_ASSUME_TTY=1 macboot > "$bm/out"; grep -c 'remote set-url' "$bm/log")|$(tail -1 "$bm/out")"
 bm_reset
 BOOTSTRAP_ASSUME_TTY=1 macboot > "$bm/out"
-check "bootstrap/macos.sh: chezmoi, SSH remote, passphrase, .cfg clone, installer, in that order" \
-    "chezmoi|git -C|ssh-key-remember|git clone --bare|installer ran|chezmoi|exit=0" \
+check "bootstrap/macos.sh: chezmoi, passphrase, SSH remote (after GitHub accepts the key), .cfg clone, installer, in that order" \
+    "chezmoi|ssh-key-remember|git -C|git clone --bare|installer ran|chezmoi|exit=0" \
     "$(cut -d' ' -f1-2 "$bm/log" | sed -E 's/^(chezmoi|ssh-key-remember|installer ran).*/\1/; s/^git (-C|clone).*/git \1/; s/^git clone$/git clone --bare/' | paste -sd'|' -)|$(tail -1 "$bm/out")"
 check "bootstrap/macos.sh prints each command before it runs" "1 1 1 1 1" \
     "$(grep -c '^    \$ ssh -o StrictHostKeyChecking=accept-new -T git@github.com' "$bm/out") $(grep -c '^    \$ git -C .* remote set-url origin git@github.com:simars/dotfiles.git' "$bm/out") $(grep -c '^    \$ .*ssh-key-remember' "$bm/out") $(grep -c '^    \$ git clone --bare git@github.com:simars/.cfg.git' "$bm/out") $(grep -c '^    \$ bash <(git --git-dir=.*/.cfg show HEAD:guides/install.sh)' "$bm/out")"
