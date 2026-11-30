@@ -774,6 +774,10 @@ for t in .claude .copilot .cursor .codex .gemini; do check "no agent: $t is left
 check "usability intents are vim keys, copy on select and mouse" "true true true" "$(chezmoi --override-data "$(host_data omarchy)" execute-template '{{ .agent_usability.vim_keys }} {{ .agent_usability.copy_on_select }} {{ .agent_usability.mouse }}')"
 check "cheatsheet names the two agent setting exceptions once" "1 0 0" \
     "$(grep -c 'Two cases differ, and their rows say how' docs/CHEATSHEET.md) $(grep -c 'The one exception is Claude Code' docs/CHEATSHEET.md) $(grep -c 'Antigravity is the exception' docs/CHEATSHEET.md)"
+# cheat (search and show the cheatsheet's groups) has its own suite; its FAIL lines are shown when it fails.
+cheat_rc="$(bash tests/cheat.sh > "$work/cheat.log" 2>&1; echo $?)"
+check "cheat tests (tests/cheat.sh)" "0" "$cheat_rc"
+[[ "$cheat_rc" == 0 ]] || cat "$work/cheat.log"
 
 # SSH agent on Linux: a dead SSH_AUTH_SOCK (a tmux or Herdr server started over SSH, after that login ended) falls back to
 # GNOME keyring's agent; a live socket, and an unset one, are left alone. The Macs use their own agent.

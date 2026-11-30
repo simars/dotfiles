@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# cheat (also cheatsheet): find a key or a command in the cheatsheet, docs/CHEATSHEET.md, whose groups are tables of
+# one-line entries. The usage is below (cheat -h).
+#
+# Every command is printed (+ ...) on stderr first, so a pipe (cheat ocr | head) carries only the results. Reads the
+# chezmoi source's docs/CHEATSHEET.md (it can be ahead of the last apply), else ~/.cheatsheet.md; only reads files.
+# Environment: CHEATSHEET (the file to read), CHEAT_REPO (default ~/.local/share/chezmoi), CHEAT_AWK (the parser,
+# default ../share/cheat/cheat.awk from here), NO_COLOR, COLUMNS, CHEAT_NESTED=1 (print no commands). Runs under
+# bash 3.2. Exit 0 found, 1 nothing found, 2 usage error or an ambiguous group.
+set -euo pipefail
+
+# Read before running anything: bash may set COLUMNS itself after a command, even when stdout is a pipe.
+columns="${COLUMNS:-}"
+
+usage() {
+    cat << 'EOF'
+usage: cheat [<words>... | -g [name] | -r <name> | -a | -h]
+       cheat --check [file] | --check-coverage | --check-pointers <dir>...
+
+  cheat                            a picker over every entry (fzf on a terminal),
+                                   else the group list
+  cheat <words>...                 entries matching every word, any case
+  cheat -g                         the groups, with entry counts
+  cheat -g <name>                  that group (a prefix or part of the name will do)
+  cheat -r <name>                  the group's reference page
+  cheat -a                         the whole cheatsheet, paged
+  cheat --check [file]             check the cheatsheet's format
+  cheat --check-coverage           every script and alias has an entry
+  cheat --check-pointers <dir>...  every cheatsheet "Group" pointer there resolves
+  cheat -h                         this help
+
+Every command is printed (+ ...) on stderr before it runs.
+EOF
+}
+
+# run CMD...: print "+ CMD" (shell-quoted) on stderr, then run it.
+run() {
+    if [[ "${CHEAT_NESTED:-}" != 1 ]]; then
+        printf '+' >&2
+        printf ' %q' "$@" >&2
+        printf '\n' >&2
+    fi
+    "$@"
+}
+
+# awk -v reads backslash escapes (\b, \t): double each backslash so words stay plain text.
+awk_value() {
+    local rest="$1" out="" bs="\\"
+    while [[ "$rest" == *"$bs"* ]]; do
+        out="$out${rest%%"$bs"*}$bs$bs"
+        rest="${rest#*"$bs"}"
+    done
+    printf '%s' "$out$rest"
+}
+
+mode=search
+name=""
+case "${1:-}" in
+    "") mode=groups ;; # the picker comes later; for now the group list
+    -h | --help) usage; exit 0 ;;
+    -g)
+        if [[ $# -gt 2 ]]; then usage >&2; exit 2; fi
+        if [[ $# -eq 2 ]]; then mode=group; name="$2"; else mode=groups; fi
+        ;;
+    -r | -a | --check | --check-coverage | --check-pointers)
+        echo "cheat: $1 not implemented yet" >&2
+        exit 2
+        ;;
+    --) shift ;;
+    -*) usage >&2; exit 2 ;;
+esac
+
+# The source: $CHEATSHEET, else the chezmoi source's copy, else the applied ~/.cheatsheet.md.
+repo="${CHEAT_REPO:-$HOME/.local/share/chezmoi}"
+if [[ -n "${CHEATSHEET:-}" ]]; then
+    sheet="$CHEATSHEET"
+    if [[ ! -f "$sheet" ]]; then
+        echo "cheat: no cheatsheet at $sheet" >&2
+        exit 1
+    fi
+elif [[ -f "$repo/docs/CHEATSHEET.md" ]]; then
+    sheet="$repo/docs/CHEATSHEET.md"
+elif [[ -f "$HOME/.cheatsheet.md" ]]; then
+    sheet="$HOME/.cheatsheet.md"
+else
+    echo "cheat: no cheatsheet (looked at $repo/docs/CHEATSHEET.md and ~/.cheatsheet.md)" >&2
+    exit 1
+fi
+
+# The parser sits in ../share/cheat from this script's folder, in the repo and in ~/.local/bin alike ($0 may be the
+# cheatsheet link, which is in the same folder).
+case "$0" in
+    */*) here="${0%/*}" ;;
+    *) here=. ;;
+esac
+awk_file="${CHEAT_AWK:-$here/../share/cheat/cheat.awk}"
+if [[ ! -f "$awk_file" ]]; then
+    echo "cheat: no parser at $awk_file" >&2
+    exit 1
+fi
+
+# Colour and wrapping on a terminal only.
+color=0
+width=0
+if [[ -t 1 && -z "${NO_COLOR+set}" ]]; then color=1; fi
+if [[ -n "$columns" ]]; then
+    width="$columns"
+elif [[ -t 1 ]] && command -v tput > /dev/null 2>&1; then
+    width="$(run tput cols)" || width=0
+fi
+[[ "$width" =~ ^[0-9]+$ ]] || width=0
+
+case "$mode" in
+    groups)
+        run env LC_ALL=C awk -f "$awk_file" -v mode=groups -v color="$color" "$sheet"
+        ;;
+    group)
+        run env LC_ALL=C awk -f "$awk_file" -v mode=group -v g="$(awk_value "$name")" -v color="$color" \
+            -v width="$width" "$sheet"
+        ;;
+    search)
+        words="$*"
+        rc=0
+        run env LC_ALL=C awk -f "$awk_file" -v mode=search -v q="$(awk_value "$words")" -v color="$color" \
+            -v width="$width" "$sheet" || rc=$?
+        if [[ $rc == 1 ]]; then echo "No entries match \"$words\"" >&2; fi
+        exit "$rc"
+        ;;
+esac

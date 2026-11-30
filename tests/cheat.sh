@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+#
+# Tests for `cheat` (dot_local/bin/executable_cheat) and its parser (dot_local/share/cheat/cheat.awk), run against the
+# small cheatsheet in tests/fixtures/cheat-repo, never this repository's own docs/CHEATSHEET.md.
+#
+# Usage: tests/cheat.sh
+#   Prints FAIL lines and a summary "N passed, M failed"; exits 1 when anything failed. tests/host-profiles.sh runs it.
+#
+# Runs under bash 3.2, the macOS /bin/bash.
+
+set -u
+
+cd "$(dirname "$0")/.." || exit 1
+repo="$PWD"
+fx="$repo/tests/fixtures/cheat-repo"
+cheat_script="$repo/dot_local/bin/executable_cheat"
+cheat_awk="$repo/dot_local/share/cheat/cheat.awk"
+
+# The caller's own settings must not leak in.
+unset CHEATSHEET CHEAT_REPO CHEAT_AWK CHEAT_NESTED NO_COLOR COLUMNS
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/cheat-tests.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+pass=0
+fail=0
+
+check() { # check NAME EXPECTED ACTUAL
+    if [[ "$3" == "$2" ]]; then
+        pass=$((pass + 1))
+    else
+        fail=$((fail + 1))
+        echo "FAIL $1: expected [$2], got [$3]"
+    fi
+}
+
+# cheat ARGS...: runs the script on the fixture (unless CHEAT_REPO or CHEATSHEET says otherwise), stdout piped.
+# Leaves stdout in $work/out, stderr in $work/err and the exit status in $rc.
+rc=0
+cheat() {
+    rc=0
+    CHEAT_REPO="${CHEAT_REPO:-$fx}" bash "$cheat_script" "$@" > "$work/out" 2> "$work/err" || rc=$?
+}
+out() { cat "$work/out"; }
+err() { cat "$work/err"; }
+lines() { grep -c '' "$work/out"; }
+
+# Column offsets, counted in characters: UTF-8 continuation bytes removed, then the start of the second column (the
+# first run of two or more spaces) and of the last one. Prints "DOES GROUP" per line.
+offsets() {
+    LC_ALL=C tr -d '\200-\277' < "$work/out" | LC_ALL=C awk '{
+        match($0, /  +[^ ]/); does = RSTART + RLENGTH - 1
+        last = 0; s = $0; base = 0
+        while (match(s, /  +[^ ]/)) { last = base + RSTART + RLENGTH - 1; base = last; s = substr(s, RSTART + RLENGTH) }
+        print does, last
+    }'
+}
+
+# --- search ---
+for word in ocr OCR; do
+    cheat "$word"
+    check "cheat $word: exit 0" 0 "$rc"
+    check "cheat $word: one line" 1 "$(lines)"
+    check "cheat $word: Caps+X, its Does and its group" 1 "$(grep -c 'Caps+X.*Text from the screen (OCR).*Captures$' "$work/out")"
+done
+
+cheat send workspace
+check "cheat send workspace: two lines" 2 "$(lines)"
+check "cheat send workspace: the mac row" 1 "$(grep -c ' mac  *Window Keys$' "$work/out")"
+check "cheat send workspace: the omarchy row" 1 "$(grep -c ' omarchy  *Window Keys$' "$work/out")"
+cheat send mac
+check "cheat send mac: one line" 1 "$(lines)"
+
+# Regex characters are plain text: no match and no awk error.
+for word in 'c++' '*' '[' "\\" '.'; do
+    cheat "$word"
+    check "cheat $word: exit 1" 1 "$rc"
+    check "cheat $word: nothing on stdout" "" "$(out)"
+    check "cheat $word: no awk error" 0 "$(grep -c 'awk:' "$work/err")"
+    check "cheat $word: says nothing matched" 1 "$(grep -cF "No entries match \"$word\"" "$work/err")"
+done
+
+# awk -v would read \b as a backspace: the script doubles each backslash, and the printed command shows it.
+cheat 'a\b'
+check "cheat 'a\\b': the backslash reaches awk doubled" 1 "$(grep -cF -- '-v q=a\\\\b ' "$work/err")"
+
+cheat fx
+check "cheat fx: the escaped pipe is restored and the backticks are gone" 1 "$(grep -c '^curl -s url | fx  ' "$work/out")"
+check "cheat fx: no backticks" 0 "$(grep -c '`' "$work/out")"
+
+cheat caps
+check "cheat caps: four lines" 4 "$(lines)"
+check "cheat caps: piped output has no colour" 0 "$(grep -c $'\033' "$work/out")"
+
+# Columns line up by characters, not bytes: keys with – and ←, Does with →, Where with ·.
+for words in send caps window; do
+    cheat "$words"
+    check "cheat $words: Does and Group columns line up" 1 "$(offsets | sort -u | grep -c '')"
+done
+
+check "awk search color=1: keys in bold cyan" 1 \
+    "$(LC_ALL=C awk -f "$cheat_awk" -v mode=search -v q=ocr -v color=1 "$fx/docs/CHEATSHEET.md" | grep -cF $'\033[1;36mCaps+X\033[0m')"
+check "awk search color=1: Where and Group dimmed" 1 \
+    "$(LC_ALL=C awk -f "$cheat_awk" -v mode=search -v q=ocr -v color=1 "$fx/docs/CHEATSHEET.md" | grep -cF $'\033[2mmac · omarchy\033[0m  \033[2mCaptures\033[0m')"
+
+check "awk tsv: one line per entry, tab-separated" "Captures	curl -s url | fx	Explore JSON from a URL	all" \
+    "$(LC_ALL=C awk -f "$cheat_awk" -v mode=tsv "$fx/docs/CHEATSHEET.md" | sed -n 3p)"
+
+# --- wrapping ---
+check "awk search width=40: a short Does is not wrapped" 1 \
+    "$(LC_ALL=C awk -f "$cheat_awk" -v mode=search -v q=focus -v width=40 -v color=0 "$fx/docs/CHEATSHEET.md" | grep -c '')"
+long="Sixty characters of Does text that cannot fit in forty cols."
+cat > "$work/long.md" << EOF
+## Long
+
+A long row. More: [Long](reference/long.md)
+
+| Keys / Command | Does | Where |
+| :--- | :--- | :--- |
+| \`k\` | $long | all |
+EOF
+LC_ALL=C awk -f "$cheat_awk" -v mode=search -v q=sixty -v width=40 -v color=0 "$work/long.md" > "$work/out"
+check "awk search width=40: the 60-character Does is 60 characters" 60 "${#long}"
+check "awk search width=40: a 60-character Does wraps" 2 "$(lines)"
+check "awk search width=40: the continuation starts at the Does column" "3 3" \
+    "$(sed -n 1p "$work/out" | awk '{ print index($0, "Sixty") - 1 }') $(sed -n 2p "$work/out" | awk '{ match($0, /^ */); print RLENGTH }')"
+check "awk search width=40: nothing is lost in the wrap" "$long" \
+    "$(awk 'NR == 1 { sub(/^k +/, ""); sub(/  +all  +Long$/, "") } { sub(/^ +/, ""); printf "%s%s", sep, $0; sep = " " }' "$work/out")"
+
+# --- groups ---
+cheat -g
+check "cheat -g: groups with counts, in file order" "Captures (3)
+Window Keys (3)
+Window (1)" "$(out)"
+cheat
+check "cheat (no args, for now): the group list" "Captures (3)
+Window Keys (3)
+Window (1)" "$(out)"
+
+cheat -g capt
+check "cheat -g capt: exit 0" 0 "$rc"
+check "cheat -g capt: the name first" "Captures" "$(sed -n 1p "$work/out")"
+check "cheat -g capt: the intro points at cheat -r" "Screenshots and OCR. More: cheat -r Captures" "$(sed -n 2p "$work/out")"
+check "cheat -g capt: three rows after a blank line" "|3" "$(sed -n 3p "$work/out")|$(sed -n '4,$p' "$work/out" | grep -c .)"
+check "cheat -g capt: rows have no group column" 0 "$(sed -n '4,$p' "$work/out" | grep -c 'Captures$')"
+check "cheat -g capt: Caps+X row" 1 "$(grep -c '^Caps+X  *Text from the screen (OCR) → clipboard  *mac · omarchy$' "$work/out")"
+
+cheat -g window
+check "cheat -g window: the exact name wins over a prefix" "Window|0" "$(sed -n 1p "$work/out")|$rc"
+cheat -g "window k"
+check "cheat -g 'window k': the name with a space" "Window Keys|0" "$(sed -n 1p "$work/out")|$rc"
+check "cheat -g 'window k': a name with spaces is quoted in the pointer" 1 "$(grep -cF 'More: cheat -r "Window Keys"' "$work/out")"
+cheat -g WINDOW
+check "cheat -g WINDOW: any case" "Window" "$(sed -n 1p "$work/out")"
+cheat -g 'dow k'
+check "cheat -g 'dow k': a unique substring" "Window Keys" "$(sed -n 1p "$work/out")"
+cheat -g win
+check "cheat -g win: ambiguous, exit 2" 2 "$rc"
+check "cheat -g win: names the candidates" 1 "$(grep -cx 'Ambiguous group "win": Window Keys, Window' "$work/err")"
+check "cheat -g win: nothing on stdout" "" "$(out)"
+cheat -g nope
+check "cheat -g nope: exit 1" 1 "$rc"
+check "cheat -g nope: says so" 1 "$(grep -cx 'No group matches "nope"' "$work/err")"
+cheat -g '('
+check "cheat -g '(': no awk error" "1|0" "$rc|$(grep -c 'awk:' "$work/err")"
+
+check "awk ref: the More link as written" "reference/windows.md" \
+    "$(LC_ALL=C awk -f "$cheat_awk" -v mode=ref -v g='window keys' "$fx/docs/CHEATSHEET.md")"
+
+# --- every command is printed first ---
+for args in ocr -g "-g capt" "-g win" c++; do
+    # shellcheck disable=SC2086 # split on purpose: each entry is a list of arguments
+    cheat $args
+    check "cheat $args: stderr starts with + " "+ " "$(head -c 2 "$work/err")"
+done
+cheat ocr
+check "cheat ocr: the printed command is the awk run" 1 "$(grep -c '^+ env LC_ALL=C awk -f .*cheat\.awk -v mode=search -v q=ocr ' "$work/err")"
+for args in ocr "-g capt"; do
+    # shellcheck disable=SC2086 # split on purpose
+    CHEAT_NESTED=1 cheat $args
+    check "CHEAT_NESTED=1 cheat $args: nothing on stderr" "" "$(err)"
+done
+
+# --- source ---
+mkdir "$work/empty-home"
+CHEAT_REPO=/nonexistent HOME="$work/empty-home" cheat x
+check "no cheatsheet: exit 1" 1 "$rc"
+check "no cheatsheet: one clear line" "cheat: no cheatsheet (looked at /nonexistent/docs/CHEATSHEET.md and ~/.cheatsheet.md)" "$(err)"
+cp "$fx/docs/CHEATSHEET.md" "$work/empty-home/.cheatsheet.md"
+CHEAT_REPO=/nonexistent HOME="$work/empty-home" cheat ocr
+check "no repo: ~/.cheatsheet.md is used" "0|1" "$rc|$(lines)"
+CHEATSHEET=/nonexistent cheat x
+check "CHEATSHEET missing: exit 1" 1 "$rc"
+check "CHEATSHEET missing: says where it looked" "cheat: no cheatsheet at /nonexistent" "$(err)"
+CHEATSHEET="$work/long.md" cheat sixty
+check "CHEATSHEET wins over the repo" "0|1" "$rc|$(grep -c '^k  ' "$work/out")"
+
+# --- usage ---
+cheat -h
+check "cheat -h: exit 0" 0 "$rc"
+# Each usage line: the option, then two or more spaces and what it does; the synopsis names -g [name].
+check "cheat -h: the synopsis" 1 "$(grep -cF 'usage: cheat [<words>... | -g [name] | -r <name> | -a | -h]' "$work/out")"
+for opt in '' '<words>...' -g '-g <name>' '-r <name>' -a '--check [file]' --check-coverage '--check-pointers <dir>...' -h; do
+    check "cheat -h lists cheat $opt" 1 "$(sed -n 's/^  //p' "$work/out" | awk -v o="cheat${opt:+ }$opt  " 'index($0, o) == 1' | grep -c '')"
+done
+for opt in -r -a --check --check-coverage --check-pointers; do
+    cheat "$opt" x
+    check "cheat $opt: not implemented yet, exit 2" "2|cheat: $opt not implemented yet" "$rc|$(err)"
+done
+cheat -z
+check "cheat -z: usage error, exit 2" "2|0" "$rc|$(out | grep -c '')"
+check "cheat -z: usage on stderr" 1 "$(grep -c '^usage: cheat' "$work/err")"
+cheat -g a b
+check "cheat -g a b: usage error, exit 2" 2 "$rc"
+
+echo "$pass passed, $fail failed"
+[[ "$fail" -eq 0 ]]
