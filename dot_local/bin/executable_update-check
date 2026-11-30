@@ -16,8 +16,8 @@
 #   -v                        print each command (+ ...) before it runs
 #
 # What it looks at (read-only). Every host: files chezmoi manages that changed outside it (each names how to keep yours
-# or take ours); git credential helpers and links in ~/.local/bin that point at nothing. A Mac: the privacy permissions
-# this setup needs (mac-permissions). Omarchy: the Omarchy guides' verdicts (setup-guides); Hyprland's config errors, keys bound twice
+# or take ours); git credential helpers and links in ~/.local/bin that point at nothing. A Mac: the macOS settings
+# this setup keeps the same everywhere ([[macos_defaults]]) and the privacy permissions it needs (mac-permissions). Omarchy: the Omarchy guides' verdicts (setup-guides); Hyprland's config errors, keys bound twice
 # where one is ours (the marked guide blocks in bindings.lua), and Omarchy defaults that our keys replace (new ones
 # need a look); configs Omarchy replaced (its NAME.bak.<epoch> copies); Omarchy stock files the shared configs were
 # merged from (docs/omarchy-stock); links in the Omarchy hooks; failed services; .pacnew/.pacsave files in /etc.
@@ -264,6 +264,22 @@ dangling() {
     [[ $found == 0 ]] && ok "no git helper or link points at nothing"
 }
 
+# The macOS settings this setup keeps the same on every Mac ([[macos_defaults]]): the settings script's check-only run.
+settings() {
+    command -v chezmoi > /dev/null || return
+    local src line found=0
+    src="$(chezmoi source-path 2> /dev/null)/run_after_97_macos_defaults.sh.tmpl"
+    # A source without the check-only mode would write the settings: never run that.
+    grep -q MACOS_DEFAULTS_CHECK "$src" 2> /dev/null \
+        || { info "this chezmoi source has no check-only settings run; macOS settings not checked"; return; }
+    say chezmoi execute-template "<" "$src" "|" MACOS_DEFAULTS_CHECK=1 bash
+    while IFS= read -r line; do
+        found=1
+        check "macOS setting ${line#DIFFERS: } (keep yours: set it in .chezmoidata/macos.toml in the chezmoi source; ours: chezmoi apply)"
+    done < <(chezmoi execute-template < "$src" 2> /dev/null | MACOS_DEFAULTS_CHECK=1 bash 2> /dev/null | grep '^DIFFERS: ')
+    [[ $found == 0 ]] && ok "macOS settings match the repo"
+}
+
 permissions() {
     local bin="${MAC_PERMISSIONS_BIN:-$(command -v mac-permissions || echo "$HOME/.local/bin/mac-permissions")}" out rc=0 line
     [[ -x "$bin" ]] || { info "mac-permissions not installed; privacy permissions not checked"; return; }
@@ -307,6 +323,7 @@ report() {
     if is_mac; then
         echo "update-check: macOS $(macos_version), $(date '+%Y-%m-%d %H:%M')"
         dotfiles
+        settings
         dangling
         permissions
         summary

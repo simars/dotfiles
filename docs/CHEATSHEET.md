@@ -192,7 +192,7 @@ chezmoi gives every Mac the same iTerm2 look from the repo. A second dynamic pro
 * **Still by hand, once per Mac:** install the Claude Code integration (iTerm2 > Install Claude Code Integration), make chezmoi's profile the default, reopen iTerm2 after the first apply, and Warp's Option setting if you use Warp.
 
 ### Same macOS Settings on Every Mac
-chezmoi writes macOS's own settings from `[[macos_defaults]]` in `.chezmoidata/macos.toml`, key by key where a Mac differs, after every apply (`run_after_97_macos_defaults.sh`, every Mac, Intel too). A change made in System Settings goes back at the next apply: change the repo instead (commit, push, `chezmoi update` on each Mac).
+chezmoi writes macOS's own settings from `[[macos_defaults]]` in `.chezmoidata/macos.toml`, key by key where a Mac differs, after every apply (`run_after_97_macos_defaults.sh`, every Mac, Intel too). A change made in System Settings goes back at the next apply: change the repo instead (commit, push, `chezmoi update` on each Mac). Before that, `update-check` names it (`macOS setting ... is X here, Y in the repo`; it runs the same script check-only, writing nothing).
 
 | Area | Settings |
 | :--- | :--- |
@@ -531,7 +531,7 @@ safe to run again. Then yours: sign-ins, Tailscale, Hammerspoon's permission, iT
 Sharing control, a log out (`docs/NEW_MACHINE.md`, section A).
 
 ### After an OS Update
-On Omarchy, `omarchy update` runs `update-check` at its end (Omarchy's post-update hook, managed by chezmoi on Omarchy), and again after the next restart (post-boot hook, only when Omarchy's version or packages changed, or the last report is more than a day old). On a Mac, which has no update hook, every new terminal starts `update-check --if-changed` in the background, and it runs only when the macOS version or build changed since its last report, or once that report is a day old (which catches changes made by hand or by an app); there it checks files changed outside chezmoi, git helpers and links, and privacy permissions (`mac-permissions`). It reports in one place what the update changed that this setup cares about; until that report is clear, every new terminal says `update-check: N thing(s) to look at ...`, so a missed notification is not a missed problem.
+On Omarchy, `omarchy update` runs `update-check` at its end (Omarchy's post-update hook, managed by chezmoi on Omarchy), and again after the next restart (post-boot hook, only when Omarchy's version or packages changed, or the last report is more than a day old). On a Mac, which has no update hook, every new terminal starts `update-check --if-changed` in the background, and it runs only when the macOS version or build changed since its last report, or once that report is a day old (which catches changes made by hand or by an app); there it checks files changed outside chezmoi, the macOS settings kept the same on every Mac, git helpers and links, and privacy permissions (`mac-permissions`). It reports in one place what the update changed that this setup cares about; until that report is clear, every new terminal says `update-check: N thing(s) to look at ...`, so a missed notification is not a missed problem.
 
 | `update-check` reports | Means | Usual fix |
 | :--- | :--- | :--- |
@@ -540,6 +540,7 @@ On Omarchy, `omarchy update` runs `update-check` at its end (Omarchy's post-upda
 | `new since the last report: ... replaces Omarchy's default` | an Omarchy update bound one of our keys; ours wins (INFO from then on) | keep ours, or give the key back (the guide's README) |
 | `Omarchy replaced ~/.config/...` | an Omarchy migration reset a config (old copy kept as `NAME.bak.<epoch>`) | chezmoi-managed: `chezmoi apply`; a guide's block: `setup-guides apply`; else compare the two |
 | `changed outside chezmoi` | a file chezmoi manages was rewritten (by the OS, the app or you) | the line names both ways: keep yours (`chezmoi re-add`, `chezmoi merge` for a template, or edit the `modify_` script) or ours (`chezmoi apply FILE`) |
+| `macOS setting ... is X here, Y in the repo` (Mac) | a setting from `[[macos_defaults]]` was changed (in System Settings, or by a macOS update) | keep yours: set it in `.chezmoidata/macos.toml`; ours: `chezmoi apply` (the next apply puts it back anyway) |
 | `privacy permission: ...` (Mac) | macOS has a permission this setup needs denied or not asked yet (an update can reset them) | at the Mac: `mac-permissions --open` |
 | `Omarchy's stock ... changed` | a file the shared tmux, Herdr or shell configs were merged from changed | merge it into the chezmoi source, refresh `docs/omarchy-stock/` |
 | `git ... runs ..., which is gone` / `broken link` | a helper or link points at a program that moved (a mise tool that became a package) | point it at the program on `PATH` |

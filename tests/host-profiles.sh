@@ -1038,6 +1038,19 @@ md_set user com.apple.dock autohide 0
 echo 1 > "$md/running"
 check "macOS settings: a different value is written; nothing restarted while the Dock is not running" "2.5|1|no" \
     "$(md_run > /dev/null; cat "$md/prefs/user/NSGlobalDomain/com.apple.trackpad.scaling")|$(cat "$md/prefs/user/com.apple.dock/autohide")|$([[ -e "$md/killed" ]] && echo yes || echo no)"
+# update-check's check-only run (MACOS_DEFAULTS_CHECK=1): each key that differs, nothing written or restarted, and
+# nothing after the keys (shortcuts, remote access) runs.
+md_reset
+md_run > /dev/null
+rm -f "$md/written" "$md/killed" "$md/hotkeys-written" "$md/activated" "$md/cache"/after-apply.*
+md_set user com.apple.dock autohide 0
+md_set host com.apple.controlcenter BatteryShowPercentage 0
+rm "$md/prefs/user/com.apple.dock/mineffect"
+check "macOS settings check-only: one line per key that differs (unset and per-machine too), nothing else, exit 0" \
+    "DIFFERS: com.apple.dock autohide is false here, true in the repo|DIFFERS: com.apple.dock mineffect is not set here, scale in the repo|DIFFERS: -currentHost com.apple.controlcenter BatteryShowPercentage is false here, true in the repo|exit=0" \
+    "$(MACOS_DEFAULTS_CHECK=1 md_run | paste -sd'|' -)"
+check "macOS settings check-only: writes, restarts and lists nothing" "no|no|no|no|0" \
+    "$([[ -e "$md/written" ]] && echo yes || echo no)|$([[ -e "$md/killed" ]] && echo yes || echo no)|$([[ -e "$md/hotkeys-written" ]] && echo yes || echo no)|$([[ -e "$md/activated" ]] && echo yes || echo no)|$(md_todo | wc -l | tr -d ' ')"
 md_reset
 printf 'mineffect\n' > "$md/fail_write"
 md_run > "$md/out"
@@ -3154,6 +3167,20 @@ EOF_UC
         "$(grep -c '^CHECK: privacy permission: Hammerspoon: Screen Recording not asked yet (Caps+V): press Caps+V once$' <<< "$out") $(grep -c '^CHECK: changed outside chezmoi: ~/.gitmessage ' <<< "$out") $(cat "$uc/state/update-check/open") $rc"
     check "update-check --notice on a Mac: the count and the command" \
         "update-check: 2 thing(s) to look at; run update-check (it clears once fixed)" "$(uc_mac --notice)"
+    # macOS settings: the settings script's check-only run, from the chezmoi source (here a stand-in that prints).
+    printf '%s\n' '#!/bin/sh' '[ "$MACOS_DEFAULTS_CHECK" = 1 ] || { echo "WROTE"; exit 0; }' \
+        'echo "DIFFERS: com.apple.dock autohide is false here, true in the repo"' > "$uc/src/run_after_97_macos_defaults.sh.tmpl"
+    out="$(uc_mac)"
+    check "update-check on a Mac: a macOS setting that differs, with both ways out; nothing written" "1 0" \
+        "$(grep -c '^CHECK: macOS setting com.apple.dock autohide is false here, true in the repo (keep yours: set it in .chezmoidata/macos.toml in the chezmoi source; ours: chezmoi apply)$' <<< "$out") $(grep -c WROTE <<< "$out")"
+    printf '#!/bin/sh\n# MACOS_DEFAULTS_CHECK\nexit 0\n' > "$uc/src/run_after_97_macos_defaults.sh.tmpl"
+    check "update-check on a Mac: settings as the repo has them is one OK line" 1 \
+        "$(uc_mac | grep -c '^OK:    macOS settings match the repo$')"
+    printf '#!/bin/sh\necho WROTE\n' > "$uc/src/run_after_97_macos_defaults.sh.tmpl"
+    out="$(uc_mac)"
+    check "update-check on a Mac: a settings script without the check-only mode is never run" "0 1" \
+        "$(grep -c WROTE <<< "$out") $(grep -c '^INFO:  this chezmoi source has no check-only settings run' <<< "$out")"
+    rm -f "$uc/src/run_after_97_macos_defaults.sh.tmpl"
     : > "$uc/permissions"; : > "$uc/status"; rm -f "$uc/state/update-check/report"
     check "update-check --if-changed on a Mac: nothing while sw_vers is as at the last report" "no" \
         "$(uc_mac --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)"

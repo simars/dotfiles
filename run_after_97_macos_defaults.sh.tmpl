@@ -8,7 +8,10 @@
 # the remote access a script can't turn on without sudo or System Settings (Remote Login, Screen Sharing, wake for
 # network access on AC) and lists what is off. Informational: never fails the apply. Runs under bash 3.2 (Intel Macs
 # without Homebrew's bash).
+# MACOS_DEFAULTS_CHECK=1 (update-check on the Macs): only the [[macos_defaults]] keys, one "DIFFERS: ..." line for
+# each that differs; nothing is written, restarted or listed.
 set -u
+check_only="${MACOS_DEFAULTS_CHECK:-}"
 {{ template "after-apply.sh" . }}
 
 updated=()
@@ -28,6 +31,12 @@ ensure_default() { # ensure_default EFFECT -currentHost|- SAME_WHEN_UNSET(1|0) D
         [[ "$type" == "-float" ]] && awk -v a="$have" -v b="$want" 'BEGIN { exit !(a + 0 == b + 0) }' && return 0
     else
         [[ "$unset_ok" == 1 ]] && return 0
+        have=""
+    fi
+    if [[ -n "$check_only" ]]; then
+        [[ "$type" == -bool ]] && case "$have" in 1) have=true ;; 0) have=false ;; esac
+        echo "DIFFERS: ${host:+$host }$domain $key is ${have:-not set} here, $value in the repo"
+        return 0
     fi
     if defaults ${host:+"$host"} write "$domain" "$key" "$type" "$value"; then
         updated+=("$key")
@@ -45,6 +54,7 @@ ensure_default {{ $group.takes_effect | squote }} {{ $host }} {{ if has $key $un
 {{     end -}}
 {{   end -}}
 {{ end -}}
+[[ -z "$check_only" ]] || exit 0
 join() { printf '%s\n' "$@" | awk '!seen[$0]++' | paste -sd, - | sed 's/,/, /g'; } # unique, in order
 
 # macOS's own "Switch to Desktop N" shortcuts (ids 118-133), on the hidden combination in .chezmoidata/macos.toml
