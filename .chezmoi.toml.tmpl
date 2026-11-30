@@ -30,6 +30,10 @@
 {{- end -}}
 
 encryption = "age"
+{{- /* File modes never depend on the caller's umask: agent shells run with 077, where an unpinned apply would make
+       every managed file 600 and every folder 700, and status (update-check, machines-update --check) would report
+       them all as changed. */}}
+umask = 0o022
 
 [data]
     email = {{ $email | quote }}

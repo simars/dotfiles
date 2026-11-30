@@ -2566,6 +2566,10 @@ check "init: default answers (--promptDefaults) leave work unset" 'email = ""|en
     "$(init_render "$work/cfg-empty.toml" | work_block | tr '|' '\n' | grep -E '^(email|enabled) ' | paste -sd'|' -)"
 check "init: existing answers are kept without a prompt" "$on" \
     "$(init_render "$work/cfg-work.toml" --promptString "$p_orgs=zzz" | work_block)"
+# chezmoi takes file modes from the caller's umask unless its config pins one: agent shells run with 077, where an
+# unpinned apply would make every file 600 and every folder 700, and status reports them all as changed.
+check "init: the config pins umask 022" 1 "$(init_render "$work/cfg-work.toml" | grep -c '^umask = 0o022$')"
+check "init: chezmoi keeps umask 022 under a 077 shell" 1 "$( (umask 077; chezmoi dump-config --format json) | grep -c '"umask": 18')"
 check "init: an email without orgs fails" 1 \
     "$(init_render "$work/cfg-empty.toml" --promptString "$p_email=work@example.com" | grep -c 'list at least one work GitHub org')"
 check "init: a bad org name fails" 1 \
