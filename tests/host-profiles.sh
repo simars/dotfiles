@@ -1847,7 +1847,7 @@ mpx() { # mpx [VAR=VALUE...] -- ARGS: the script's output, then exit=<code>
     while [[ $# -gt 0 && "$1" != -- ]]; do env+=("$1"); shift; done
     [[ "${1:-}" == -- ]] && shift
     env MP="$mp" MAC_PERMISSIONS_DB="$mp/TCC.db" SQLITE3="$mp/bin/sqlite3" OPEN="$mp/bin/open" TCCUTIL="$mp/bin/tccutil" \
-        MAC_PERMISSIONS_ROOT="$mp/root" MACOS_VERSION=27.2.1 XDG_STATE_HOME="$mp/state" SSH_CONNECTION= ${env[@]+"${env[@]}"} \
+        MAC_PERMISSIONS_ROOT="$mp/root" MACOS_VERSION=27.2.1 MACOS_BUILD=25C56 XDG_STATE_HOME="$mp/state" SSH_CONNECTION= ${env[@]+"${env[@]}"} \
         bash "$mp/mac-permissions" "$@" 2>&1
     echo "exit=$?"
 }
@@ -1882,14 +1882,17 @@ check "mac-permissions --reset: only the denied one, printed first, by the bundl
     "$(mpx -- --reset | paste -sd'|' -)|$(grep '^tccutil' "$mp/log")"
 check "mac-permissions --reset --dry-run: prints, resets nothing" "1 no" \
     "$(mpx -- --reset --dry-run | grep -c '^+ ') $(grep -q '^tccutil' "$mp/log" && echo yes || echo no)"
-check "mac-permissions: each read is saved whole (time first), nothing left behind" "4 1 rows" \
-    "$(wc -l < "$mp/state/mac-permissions/rows" | tr -d ' ') $(grep -c '^# read [0-9-]* [0-9:]*$' "$mp/state/mac-permissions/rows") $(ls "$mp/state/mac-permissions")"
+check "mac-permissions: each read is saved whole (time and macOS build first), nothing left behind" "4 1 rows" \
+    "$(wc -l < "$mp/state/mac-permissions/rows" | tr -d ' ') $(grep -c '^# read [0-9-]* [0-9:]* on macOS build 25C56$' "$mp/state/mac-permissions/rows") $(ls "$mp/state/mac-permissions")"
 touch "$mp/unreadable"
 out="$(mpx)"
 check "mac-permissions without Full Disk Access: the saved check, said so, same findings" "1 1 exit=1" \
     "$(grep -c "^(From the check saved .*: this shell cannot read macOS's list, it has no Full Disk Access.)$" <<< "$out") $(grep -c '^DENIED:    1Password' <<< "$out") $(tail -1 <<< "$out")"
 check "mac-permissions --brief without Full Disk Access: the findings, then their time" "3 1" \
-    "$(mpx -- --brief | grep -vc '^exit=') $(mpx -- --brief | grep -c '^(as of the check saved ')"
+    "$(mpx -- --brief | grep -vc '^exit=') $(mpx -- --brief | grep -c '^(as of the check saved [0-9-]* [0-9:]*)$')"
+# A macOS update can reset permissions: a check saved on another build is not used.
+check "mac-permissions without Full Disk Access after a macOS update: the saved check is not used, says why, exit 2" "1|exit=2" \
+    "$(mpx MACOS_BUILD=25C60 | grep -c '^mac-permissions: the saved check (read [0-9-]* [0-9:]*, macOS build 25C56) is from before this macOS (build 25C60), and this shell cannot read macOS.s list')|$(mpx MACOS_BUILD=25C60 | tail -1)"
 rm -rf "$mp/state"
 check "mac-permissions without Full Disk Access and no saved check: says why, exit 2" "1|exit=2" \
     "$(mpx | grep -c '^mac-permissions: cannot read macOS.s permission list here: it needs Full Disk Access')|$(mpx | tail -1)"

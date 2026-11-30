@@ -9,10 +9,11 @@
 #   mac-permissions --reset    clear each DENIED answer (tccutil reset), so the app asks again the next time
 #   --dry-run                  with --open or --reset: print the commands only
 #
-# Exit 0: all allowed; 1: something needs a hand; 2: macOS's list cannot be read here and no check was saved.
-# Reading the list needs Full Disk Access: SSH sessions have it, terminal apps usually do not. Each successful read is
-# saved (~/.local/state/mac-permissions/rows) and used, with its time, where the list cannot be read. Read-only except
-# --open and --reset, which print each command (+ ...) first. Runs under bash 3.2.
+# Exit 0: all allowed; 1: something needs a hand; 2: macOS's list cannot be read here, and no check from this macOS
+# build was saved. Reading the list needs Full Disk Access: SSH sessions have it, terminal apps usually do not. Each
+# successful read is saved (~/.local/state/mac-permissions/rows) with its time and macOS build, and used where the list
+# cannot be read, unless macOS was updated since (an update can reset permissions). Read-only except --open and
+# --reset, which print each command (+ ...) first. Runs under bash 3.2.
 set -euo pipefail
 
 mode=report dry=0
@@ -22,7 +23,7 @@ for arg in "$@"; do
         --open) mode=open ;;
         --reset) mode=reset ;;
         --dry-run) dry=1 ;;
-        -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "usage: mac-permissions [--brief | --open | --reset] [--dry-run]" >&2; exit 2 ;;
     esac
 done
@@ -34,6 +35,7 @@ root="${MAC_PERMISSIONS_ROOT:-}"
 opener="${OPEN:-/usr/bin/open}"
 tccutil="${TCCUTIL:-/usr/bin/tccutil}"
 macos="${MACOS_VERSION:-$(sw_vers -productVersion 2> /dev/null || echo 0)}"
+build="${MACOS_BUILD:-$(sw_vers -buildVersion 2> /dev/null || echo unknown)}"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/mac-permissions"
 
 # APP|SERVICE|BUNDLE:BUNDLE|PATH:PATH|WHY|ASK, from .chezmoidata/macos.toml.
@@ -61,12 +63,19 @@ if rows="$("$sqlite" -readonly -separator '|' "$db" "select service, client, aut
     if [[ $dry == 0 ]]; then
         mkdir -p "$state"
         tmp="$(mktemp "$state/rows.XXXXXX")"
-        { printf '# read %s\n' "$(date '+%Y-%m-%d %H:%M')"; printf '%s\n' "$rows"; } > "$tmp"
+        { printf '# read %s on macOS build %s\n' "$(date '+%Y-%m-%d %H:%M')" "$build"; printf '%s\n' "$rows"; } > "$tmp"
         mv "$tmp" "$state/rows"
     fi
 elif [[ -s "$state/rows" ]]; then
     rows="$(cat "$state/rows")"
     saved="$(sed -n '1s/^# read //p' "$state/rows")"
+    saved_build=""
+    [[ "$saved" == *" on macOS build "* ]] && saved_build="${saved##* on macOS build }"
+    saved="${saved% on macOS build *}"
+    if [[ "$saved_build" != "$build" ]]; then
+        echo "mac-permissions: the saved check (read $saved, macOS build ${saved_build:-not recorded}) is from before this macOS (build $build), and this shell cannot read macOS's list (it needs Full Disk Access). An apply over SSH (machines-update) reads it again." >&2
+        exit 2
+    fi
 else
     echo "mac-permissions: cannot read macOS's permission list here: it needs Full Disk Access (SSH sessions have it; a terminal app only when switched on in Privacy & Security > Full Disk Access). An apply over SSH (machines-update) saves a check this one can use." >&2
     exit 2

@@ -231,7 +231,7 @@ macOS lets no script switch a privacy permission on, so they are checked instead
 | `--dry-run` | with `--open` or `--reset`: prints the commands only |
 
 * **Clicked Don't Allow (or Open Settings and lost the page)?** `mac-permissions --open` at the Mac. A denied app is already listed there with its switch off; one never asked can be added with **+**.
-* **Full Disk Access:** reading macOS's list needs it. SSH sessions have it (Remote Login), terminal apps usually do not. Each successful read is saved (`~/.local/state/mac-permissions/rows`) and used, with its time, where the list cannot be read, so a check at the Mac shows the last apply over SSH (`machines-update`) until the next one.
+* **Full Disk Access:** reading macOS's list needs it. SSH sessions have it (Remote Login), terminal apps usually do not. Each successful read is saved (`~/.local/state/mac-permissions/rows`) and used, with its time, where the list cannot be read, so a check at the Mac shows the last apply over SSH (`machines-update`) until the next one. A read from before a macOS update is not used (an update can reset permissions): the check says so until the next apply over SSH.
 * **Not checked:** the microphone (Superwhisper asks for it during its own setup): macOS 27 keeps that answer where the list above cannot see it.
 * **~/install.sh** at the Mac offers `mac-permissions --open` while something is missing.
 
