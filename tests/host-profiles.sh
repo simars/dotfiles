@@ -1562,6 +1562,14 @@ check "requirement check: an app Homebrew does not manage goes on the to-do list
     "NOTE: Cursor.app is not managed by Homebrew (taking it over failed?). Fix: brew install --cask --adopt cursor" "$(check_casks_out)"
 echo cursor > "$ad/brew-has"
 check "requirement check: managed apps say nothing" "" "$(check_casks_out)"
+# B4: an interrupted brew upgrade once left Homebrew listing casks whose apps were gone or empty, unnoticed for days.
+rm -rf "$ad/Applications/Cursor.app"
+check "requirement check: a cask Homebrew lists whose app is gone goes on the to-do list with the reinstall" \
+    "NOTE: Cursor.app is missing or empty although Homebrew lists the cursor cask (an interrupted upgrade?). Fix: brew reinstall --cask cursor" "$(check_casks_out)"
+mkdir -p "$ad/Applications/Cursor.app"
+check "requirement check: a cask Homebrew lists whose app has no Contents (an empty shell) needs the reinstall too" \
+    "NOTE: Cursor.app is missing or empty although Homebrew lists the cursor cask (an interrupted upgrade?). Fix: brew reinstall --cask cursor" "$(check_casks_out)"
+mkdir -p "$ad/Applications/Cursor.app/Contents"
 check "only Apple-silicon Macs check the casks" "1 0" \
     "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -c '^check_casks /Applications$') $(render intel run_after_99_assert_requirements.sh.tmpl | grep -c '^check_casks /Applications$')"
 check "the package script drops skipped casks from the Brewfile" 1 \
