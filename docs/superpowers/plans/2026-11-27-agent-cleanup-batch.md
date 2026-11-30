@@ -65,19 +65,21 @@
 - Modify: `~/ai-tooling/scripts/lib/symlinks.sh` (`merge_settings`, `claude_settings_check`)
 - Test: `~/ai-tooling/scripts/tests/test_settings_merge.sh`
 
+> **Done 2026-11-30, as planned plus:** test 3's fixture moved from `tui` to `voice`, since a local `tui` no longer overrides. The merge leaves chezmoi's keys out of local (`del(...)`), so live keeps chezmoi's value as Review Focus 3 asks. The static test's retired check is prefix-based both ways (`["env"]` and `["tui","x"]` also fail), the shared check also rejects `env.CLAUDE_CODE_DISABLE_MOUSE` (AI_TOOLING.md already said ai-tooling never sets it), and both jq checks run on fixtures first. `includeCoAuthoredBy` (retired) and `attribution` (shared) are untouched. AI_TOOLING.md names the warning.
+
 **Interfaces:**
 - The static test still rejects `editorMode`, `tui`, and `copyOnSelect` as top-level keys of `settings.shared.json`. It also rejects a `settings.retired.json` path of any length that is one of those keys, or exactly `["env","CLAUDE_CODE_DISABLE_MOUSE"]`.
 - Produces: `claude_local_usability_conflict`. Reads `$CLAUDE_HOME/settings.local.json` (missing or blank is fine). If that object sets `editorMode`, `tui`, `copyOnSelect`, or `env.CLAUDE_CODE_DISABLE_MOUSE`, print one line `  ⚠ settings.local.json sets chezmoi's keys: <names>` (names space-separated, in that order) and return 1. Otherwise print nothing and return 0.
 - `merge_settings` calls it after a successful merge and ignores the return code, so the deploy stays exit 0 and the `⚠` still marks the claude step as a warning. It does not delete or rewrite those keys (chezmoi owns the live values; the warning tells the operator to take them out of the local file).
 - `claude_settings_check` calls it and, on conflict, returns 1 after its existing drift line (print the `⚠` line as well).
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - Static: a fixture is unnecessary for the repo files (they are clean). Add a comment that the retired jq matches any length. Temporarily the test cannot fail on the repo; instead add a small inline fixture in the test file that runs the same jq against a here-doc containing `["env","CLAUDE_CODE_DISABLE_MOUSE"]` and expects failure. Then point that jq at the repo file and expect success. Do not leave the retired fixture as the repo file.
   - `test_settings_merge.sh`: local file `{"editorMode":"vim","env":{"CLAUDE_CODE_DISABLE_MOUSE":"1"}}` makes `merge_settings` print the `⚠` line and leave the live file's existing `editorMode` as it was (shared does not set it). A local file without those keys prints no `⚠`.
-- [ ] **Step 2: Run** `bash ~/ai-tooling/scripts/tests/test_usability_keys_owned_by_chezmoi.sh` and `bash ~/ai-tooling/scripts/tests/test_settings_merge.sh`. Expected: FAIL on the new local-file check.
-- [ ] **Step 3: Implement** the jq and `claude_local_usability_conflict`.
-- [ ] **Step 4: Re-run both tests.** Expected: pass.
-- [ ] **Step 5: Commit** from `$HOME` with the config git: `fix: warn when Claude's local settings override chezmoi`.
+- [x] **Step 2: Run** `bash ~/ai-tooling/scripts/tests/test_usability_keys_owned_by_chezmoi.sh` and `bash ~/ai-tooling/scripts/tests/test_settings_merge.sh`. Expected: FAIL on the new local-file check.
+- [x] **Step 3: Implement** the jq and `claude_local_usability_conflict`.
+- [x] **Step 4: Re-run both tests.** Expected: pass.
+- [x] **Step 5: Commit** from `$HOME` with the config git: `fix: warn when Claude's local settings override chezmoi`.
 
 ### Task 3: Cheatsheet intro says the two special cases once
 
@@ -91,11 +93,11 @@
 
   Keep the surrounding backticks the file already uses for values and paths.
 
-- [ ] **Step 1: Write the failing test** in `tests/host-profiles.sh`: the cheatsheet contains `Two cases differ` and does not contain the line `The one exception is Claude Code`.
-- [ ] **Step 2: Run** `bash tests/host-profiles.sh`. Expected: FAIL.
-- [ ] **Step 3: Replace the sentences.**
-- [ ] **Step 4: Re-run.** Expected: `0 failed`.
-- [ ] **Step 5: Commit** in the chezmoi worktree: `docs: one sentence for the two agent setting exceptions`.
+- [x] **Step 1: Write the failing test** in `tests/host-profiles.sh`: the cheatsheet contains `Two cases differ` and does not contain the line `The one exception is Claude Code`.
+- [x] **Step 2: Run** `bash tests/host-profiles.sh`. Expected: FAIL.
+- [x] **Step 3: Replace the sentences.**
+- [x] **Step 4: Re-run.** Expected: `0 failed`.
+- [x] **Step 5: Commit** in the chezmoi worktree: `docs: one sentence for the two agent setting exceptions`.
 
 ### Task 4: The deploy step temp file is removed on interrupt
 
