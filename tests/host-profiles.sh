@@ -2667,10 +2667,15 @@ check "reload hint: this apply removed the file, nothing to do" "$nothing" "$(aa
 # A JSON file its app also writes (Cursor's agent rewrites its caches at every start): with a jq filter only the picked
 # keys count, in their own record (<file>@keys). A record kept without the filter is not compared with one.
 printf '{"editor":{"vimMode":true},"cache":1}\n' > "$aa/home/cur.json"
-check "reload hint with keys: a record without the filter does not count" "$nothing" "$(aa_run 'reload_record "$HOME/cur.json"; printf "{\"editor\":{\"vimMode\":false}}\n" > "$HOME/cur.json"; reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
+# The JSON an apply writes comes from files made here: \" inside '...' inside "$(...)" is parsed differently by bash 3.2
+# (the macOS CI runners), which wrote broken JSON.
+printf '{"editor":{"vimMode":false}}\n' > "$aa/home/off.json"
+printf '{"editor":{"vimMode":true},"cache":2}\n' > "$aa/home/on-cache2.json"
+printf '{"editor":{"vimMode":false},"cache":2}\n' > "$aa/home/off-cache2.json"
+check "reload hint with keys: a record without the filter does not count" "$nothing" "$(aa_run 'reload_record "$HOME/cur.json"; cat "$HOME/off.json" > "$HOME/cur.json"; reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
 printf '{"editor":{"vimMode":true},"cache":1}\n' > "$aa/home/cur.json"
-check "reload hint with keys: this apply changed only the app's own keys, nothing to do" "$nothing" "$(aa_run 'reload_record "$HOME/cur.json" .editor.vimMode; printf "{\"editor\":{\"vimMode\":true},\"cache\":2}\n" > "$HOME/cur.json"; reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
-check "reload hint with keys: this apply changed a picked key, to do" "==> To do on this machine after this apply:|    1. restart cur" "$(aa_run 'reload_record "$HOME/cur.json" .editor.vimMode; printf "{\"editor\":{\"vimMode\":false},\"cache\":2}\n" > "$HOME/cur.json"; reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
+check "reload hint with keys: this apply changed only the app's own keys, nothing to do" "$nothing" "$(aa_run 'reload_record "$HOME/cur.json" .editor.vimMode; cat "$HOME/on-cache2.json" > "$HOME/cur.json"; reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
+check "reload hint with keys: this apply changed a picked key, to do" "==> To do on this machine after this apply:|    1. restart cur" "$(aa_run 'reload_record "$HOME/cur.json" .editor.vimMode; cat "$HOME/off-cache2.json" > "$HOME/cur.json"; reload_hint "$HOME/cur.json" app "restart cur" .editor.vimMode; print_todo')"
 # The before script records every file run_after_99 watches, with the same jq filter, on each platform.
 for host in darwin omarchy; do
     before="$(render "$host" run_before_00_reload_baselines.sh.tmpl)"
