@@ -55,6 +55,8 @@ Library/**
 .local/share/ocr-image/**
 # mac-permissions: macOS's privacy permissions (System Settings > Privacy & Security).
 .local/bin/mac-permissions
+# brews: Homebrew upgrades on the Macs (casks with an open app are skipped).
+.local/bin/brews
 {{ end }}
 # foot's settings (selection-target=both): Omarchy only, whose default terminal it is.
 {{ if ne (dig "osRelease" "id" "" .chezmoi) "omarchy" }}

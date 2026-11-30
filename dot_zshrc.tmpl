@@ -109,7 +109,7 @@ alias g="git"
 
 {{ if eq .chezmoi.os "darwin" -}}
 alias flushdns="sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder"
-alias brews="brew update && brew upgrade && brew cleanup && brew autoremove"
+# brews is a script (~/.local/bin/brews): it skips casks whose app is open.
 alias cz-brew-prune="brew autoremove && brew cleanup -s"
 alias cz-update-clt="softwareupdate --all --install --force"
 alias d-up="colima start --cpu 4 --memory 8 --disk 40"

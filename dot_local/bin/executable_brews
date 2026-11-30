@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# brews: bring everything Homebrew installed up to date, without breaking an app that is open. In order: brew update;
+# the formulae; then each outdated cask on its own, skipping one whose app is running (an upgrade replaces the app
+# under it: one interrupted that way left a Mac with VS Code, Slack and Docker Desktop gone or empty, and Wave
+# upgraded from inside Wave closes the terminal mid-upgrade); then cleanup and autoremove. Casks that update
+# themselves (auto_updates) are already left out by brew (no --greedy). One failed cask does not stop the others.
+#
+#   brews             upgrade (each command is printed as it runs)
+#   brews --dry-run   print what it would run, and which casks it would skip
+#
+# Exit 1 when a step failed; a skipped cask is not a failure. Runs under bash 3.2.
+set -euo pipefail
+
+dry=0
+case "${1:-}" in
+    --dry-run) dry=1 ;;
+    "") ;;
+    -h | --help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "usage: brews [--dry-run]" >&2; exit 2 ;;
+esac
+command -v brew > /dev/null || { echo "brews: Homebrew is not installed" >&2; exit 1; }
+APPS="${BREWS_APPS_DIR:-/Applications}"
+
+run() {
+    printf '+'; printf ' %q' "$@"; printf '\n'
+    [[ $dry == 1 ]] || "$@"
+}
+
+# running_app CASK: prints the name of the cask's app that is running now, if any. brew's JSON gives each app's
+# installed path as "target" ({"app":["Wave.app"],"target":"/Applications/Wave.app"}); without one, the app's name in
+# /Applications.
+running_app() {
+    local path
+    while IFS= read -r path; do
+        [[ -n "$path" ]] || continue
+        pgrep -f "$path/Contents/MacOS/" > /dev/null 2>&1 && { printf '%s' "${path##*/}"; return 0; }
+    done < <(brew info --cask --json=v2 "$1" 2> /dev/null | jq -r --arg apps "$APPS" '.casks[0].artifacts[]? | objects
+        | select(has("app")) | if (.target | type) == "string" then .target else (.app[] | strings | "\($apps)/\(.)") end' \
+        2> /dev/null)
+    return 1
+}
+
+failed=0
+run brew update || failed=1
+run brew upgrade --formula || failed=1
+echo "+ brew outdated --cask --quiet"
+outdated="$(brew outdated --cask --quiet 2> /dev/null || true)"
+skipped=""
+for cask in $outdated; do
+    if app="$(running_app "$cask")"; then
+        echo "  skipped $cask: $app is open. Quit it, then: brew upgrade --cask $cask"
+        skipped="$skipped $cask"
+        continue
+    fi
+    run brew upgrade --cask "$cask" || failed=1
+done
+run brew cleanup || failed=1
+run brew autoremove || failed=1
+[[ -z "$skipped" ]] || echo "==> Not upgraded while open:$skipped (quit each, then run brews again)"
+exit "$failed"

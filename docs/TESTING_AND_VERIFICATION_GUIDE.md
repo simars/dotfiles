@@ -162,7 +162,7 @@ Verify the following:
   * `fp` (`fzf` interactive fuzzy search with `bat` syntax-highlighted preview)
   * `g status` (git shortcut)
   * `cz status` (chezmoi shortcut)
-  * `brews` (brew upgrade/cleanup shortcut)
+  * `brews` (Homebrew upgrades, skipping casks whose app is open; a script in `~/.local/bin`)
   * `d-up` / `d-down` (Colima container helpers)
 * **Modern CLI Utilities:**
   ```bash

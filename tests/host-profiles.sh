@@ -1574,6 +1574,32 @@ check "only Apple-silicon Macs check the casks" "1 0" \
     "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -c '^check_casks /Applications$') $(render intel run_after_99_assert_requirements.sh.tmpl | grep -c '^check_casks /Applications$')"
 check "the package script drops skipped casks from the Brewfile" 1 \
     "$(render darwin run_onchange_before_00_install_packages.sh.tmpl | grep -c 'drop_casks "$brewfile" $skipped_casks')"
+# brews (B5): formulae first, then each outdated cask on its own, never one whose app is open; a failure doesn't stop it.
+bw="$work/brews"; mkdir -p "$bw/bin"
+cat > "$bw/bin/brew" << 'STUB'
+#!/bin/bash
+echo "$*" >> "$BW/log"
+case "$*" in
+    "outdated --cask --quiet") printf 'wave\nvisual-studio-code\nbroken\n' ;;
+    "info --cask --json=v2 wave") echo '{"casks":[{"artifacts":[{"app":["Wave.app"],"target":"/Applications/Wave.app"}]}]}' ;;
+    "info --cask --json=v2 visual-studio-code") echo '{"casks":[{"artifacts":[{"uninstall":[]},{"app":["Visual Studio Code.app"]}]}]}' ;;
+    "info --cask --json=v2 broken") echo '{"casks":[{"artifacts":[{"app":["Broken.app"]}]}]}' ;;
+    "upgrade --cask broken") exit 1 ;;
+esac
+exit 0
+STUB
+printf '#!/bin/sh\ncase "$2" in *"$RUNNING"*) exit 0 ;; esac\nexit 1\n' > "$bw/bin/pgrep"
+chmod +x "$bw/bin/brew" "$bw/bin/pgrep"
+brews_run() { rm -f "$bw/log"; BW="$bw" RUNNING="${RUNNING:-none-running}" PATH="$bw/bin:$PATH" bash dot_local/bin/executable_brews "$@" > "$bw/out" 2>&1; echo "rc=$?"; }
+check "brews: update, formulae, then casks one by one (an open app skipped, a failed one not stopping the rest), cleanup; exit 1 for the failure" \
+    "rc=1|update|upgrade --formula|upgrade --cask visual-studio-code|upgrade --cask broken|cleanup|autoremove|1|1" \
+    "$(RUNNING=/Applications/Wave.app/Contents/MacOS/ brews_run)|$(grep -v '^info \|^outdated' "$bw/log" | paste -sd'|' -)|$(grep -c '^  skipped wave: Wave.app is open. Quit it, then: brew upgrade --cask wave$' "$bw/out")|$(grep -c '^==> Not upgraded while open: wave' "$bw/out")"
+check "brews: an app found by its name in /Applications when brew gives no target" "1 0" \
+    "$(RUNNING='/Applications/Visual Studio Code.app/Contents/MacOS/' brews_run > /dev/null; grep -c '^  skipped visual-studio-code: Visual Studio Code.app is open' "$bw/out") $(grep -c '^upgrade --cask visual-studio-code$' "$bw/log")"
+check "brews --dry-run: prints every command, runs no upgrade" "rc=0|0|1|1" \
+    "$(brews_run --dry-run)|$(grep -c '^upgrade\|^update\|^cleanup\|^autoremove' "$bw/log")|$(grep -c '^+ brew upgrade --formula$' "$bw/out")|$(grep -c '^+ brew upgrade --cask broken$' "$bw/out")"
+check "brews is a Mac script, not an alias any more" "0 1 0" \
+    "$(render darwin dot_zshrc.tmpl | grep -c 'alias brews=') $(render omarchy .chezmoiignore | grep -cx '.local/bin/brews') $(render darwin .chezmoiignore | grep -cx '.local/bin/brews')"
 # A failed brew bundle is not run again until packages.toml changes: the package step keeps its Brewfile, and the
 # requirement check names the retry on every apply until brew bundle check passes, then removes the file.
 check "darwin package step keeps a failed bundle's Brewfile and drops it after a clean one" "1 1" \
