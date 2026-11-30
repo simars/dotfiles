@@ -1485,6 +1485,24 @@ check "only Apple-silicon Macs check the casks" "1 0" \
     "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -c '^check_casks /Applications$') $(render intel run_after_99_assert_requirements.sh.tmpl | grep -c '^check_casks /Applications$')"
 check "the package script drops skipped casks from the Brewfile" 1 \
     "$(render darwin run_onchange_before_00_install_packages.sh.tmpl | grep -c 'drop_casks "$brewfile" $skipped_casks')"
+# A failed brew bundle is not run again until packages.toml changes: the package step keeps its Brewfile, and the
+# requirement check names the retry on every apply until brew bundle check passes, then removes the file.
+check "darwin package step keeps a failed bundle's Brewfile and drops it after a clean one" "1 1" \
+    "$(render darwin run_onchange_before_00_install_packages.sh.tmpl | grep -c '^    mkdir -p "$kept_dir" && cp "$brewfile" "$kept_dir/Brewfile"$') $(render darwin run_onchange_before_00_install_packages.sh.tmpl | grep -c '^    rm -f "$kept_dir/Brewfile"$')"
+render darwin run_after_99_assert_requirements.sh.tmpl | sed -n '/^check_brew_bundle() {/,/^}/p' > "$ad/bundle.sh"
+printf '#!/bin/sh\necho "brew $* NO_AUTO_UPDATE=$HOMEBREW_NO_AUTO_UPDATE" >> "$AD/brew.log"\n[ -e "$AD/bundle-ok" ]\n' > "$ad/bin/brew"; chmod +x "$ad/bin/brew"
+bundle_out() { AD="$ad" XDG_STATE_HOME="$ad/state" PATH="$ad/bin:$PATH" bash -c 'note() { echo "NOTE: $1"; }; source "$0"; check_brew_bundle' "$ad/bundle.sh" 2>&1 | paste -sd'|' -; }
+rm -rf "$ad/state" "$ad/bundle-ok" "$ad/brew.log"
+check "requirement check: no kept Brewfile, nothing said and brew not run" "|no-brew" "$(bundle_out)|$([[ -e "$ad/brew.log" ]] && echo brew || echo no-brew)"
+mkdir -p "$ad/state/brew-bundle"; echo 'cask "x"' > "$ad/state/brew-bundle/Brewfile"
+check "requirement check: a kept Brewfile that still fails names the retry, checked without Homebrew's auto-update" \
+    "NOTE: Some Homebrew packages failed to install at the last package step. Fix: brew bundle --no-upgrade --file=$ad/state/brew-bundle/Brewfile (the next apply checks again)|1" \
+    "$(bundle_out)|$(grep -c 'bundle check --no-upgrade --file=.* NO_AUTO_UPDATE=1$' "$ad/brew.log")"
+touch "$ad/bundle-ok"
+check "requirement check: once it passes, the kept Brewfile goes and the check says so" "OK:   the Homebrew packages that failed at the last package step are installed now|gone" \
+    "$(bundle_out)|$([[ -e "$ad/state/brew-bundle/Brewfile" ]] && echo kept || echo gone)"
+check "darwin requirement check runs check_brew_bundle; Intel has no package step" "1 0" \
+    "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -c '^check_brew_bundle$') $(render intel run_after_99_assert_requirements.sh.tmpl | grep -c '^check_brew_bundle$')"
 check "darwin casks include Hammerspoon" 1 "$(render darwin run_onchange_before_00_install_packages.sh.tmpl | grep -cx 'cask "hammerspoon"')"
 check "the Mac requirement check names Hammerspoon; only Intel points to INTEL_MACS.md" "1 0 1" \
     "$(render darwin run_after_99_assert_requirements.sh.tmpl | grep -c 'cask hammerspoon"$') $(render darwin run_after_99_assert_requirements.sh.tmpl | grep -c 'hammerspoon (docs/INTEL_MACS.md)') $(render intel run_after_99_assert_requirements.sh.tmpl | grep -c 'hammerspoon (docs/INTEL_MACS.md)')"

@@ -47,8 +47,14 @@ cask {{ . | quote }}
 EOF
 # shellcheck disable=SC2086 # one word per skipped cask
 drop_casks "$brewfile" $skipped_casks
-if ! brew bundle --no-upgrade --file="$brewfile" < /dev/null; then
-    echo "WARNING: Some Homebrew packages could not be installed. Continuing..."
+# This step runs again only when packages.toml changes, so a failed bundle keeps its Brewfile: the requirement check
+# names the retry on every apply until brew bundle check passes, then removes it.
+kept_dir="${XDG_STATE_HOME:-$HOME/.local/state}/brew-bundle"
+if brew bundle --no-upgrade --file="$brewfile" < /dev/null; then
+    rm -f "$kept_dir/Brewfile"
+else
+    echo "WARNING: Some Homebrew packages could not be installed. Continuing (the to-do list at the end names the retry)..."
+    mkdir -p "$kept_dir" && cp "$brewfile" "$kept_dir/Brewfile"
 fi
 rm -f "$brewfile"
 

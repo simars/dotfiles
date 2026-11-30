@@ -400,8 +400,21 @@ check_casks() {
 {{ end -}}
 CASK_APPS
 }
+# A brew bundle that failed at the package step (which keeps its Brewfile): the retry, until brew bundle check passes.
+# --no-upgrade, because a plain check counts outdated packages as missing; no auto-update, so the check stays offline.
+check_brew_bundle() {
+    local kept="${XDG_STATE_HOME:-$HOME/.local/state}/brew-bundle/Brewfile"
+    [[ -f "$kept" ]] || return 0
+    if HOMEBREW_NO_AUTO_UPDATE=1 brew bundle check --no-upgrade --file="$kept" > /dev/null 2>&1; then
+        rm -f "$kept"
+        echo "OK:   the Homebrew packages that failed at the last package step are installed now"
+    else
+        note "Some Homebrew packages failed to install at the last package step. Fix: brew bundle --no-upgrade --file=$kept (the next apply checks again)"
+    fi
+}
 if command -v brew &> /dev/null; then
 check_casks /Applications
+check_brew_bundle
 fi
 {{- end }}
 {{- end }}
