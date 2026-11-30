@@ -9,9 +9,10 @@
 #                             not mean a missed problem. Run update-check again after fixing, and the line goes.
 #   update-check --hook       for Omarchy's post-update hook: the report, plus a desktop notification when anything
 #                             needs a look. Never fails.
-#   update-check --if-changed --hook, only when the OS changed since the last report: on Omarchy its version or the
-#                             last package transaction (the post-boot hook, a reboot after an update); on a Mac the
-#                             macOS version or build (~/.zshrc starts it in the background; a Mac has no update hook)
+#   update-check --if-changed --hook, only when the OS changed since the last report (on Omarchy its version or the
+#                             last package transaction, on a Mac the macOS version or build) or that report is older
+#                             than a day, which catches changes made by hand or by an app. Omarchy's post-boot hook runs
+#                             it; on a Mac (no update hook) ~/.zshrc starts it in the background.
 #   -v                        print each command (+ ...) before it runs
 #
 # What it looks at (read-only). Every host: files chezmoi manages that changed outside it (each names how to keep yours
@@ -31,7 +32,6 @@ PACMAN_LOG="${UPDATE_CHECK_PACMAN_LOG:-/var/log/pacman.log}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 OS="${UPDATE_CHECK_OS:-$OSTYPE}"
 is_mac() { [[ $OS == darwin* ]]; }
-os_name() { if is_mac; then echo macOS; else echo Omarchy; fi; }
 
 mode=report verbose=0
 for arg in "$@"; do
@@ -40,7 +40,7 @@ for arg in "$@"; do
         --hook) mode=hook ;;
         --if-changed) mode=if-changed ;;
         -v) verbose=1 ;;
-        -h | --help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "usage: update-check [--notice | --hook | --if-changed] [-v]" >&2; exit 2 ;;
     esac
 done
@@ -48,7 +48,7 @@ done
 if [[ $mode == notice ]]; then
     open="$(cat "$STATE/open" 2> /dev/null)" || exit 0
     [[ "$open" =~ ^[1-9][0-9]*$ ]] || exit 0
-    echo "update-check: $open thing(s) to look at since the last $(os_name) update; run update-check (it clears once fixed)"
+    echo "update-check: $open thing(s) to look at; run update-check (it clears once fixed)"
     exit 0
 fi
 
@@ -62,8 +62,9 @@ macos_version() { printf '%s (%s)' "$(sw_vers -productVersion 2> /dev/null)" "$(
 seen() { if is_mac; then macos_version; else echo "$(omarchy_version) $(last_transaction)"; fi; }
 
 if [[ $mode == if-changed ]]; then
-    now="$(seen)"
-    [[ "$(cat "$STATE/seen" 2> /dev/null)" == "$now" ]] && exit 0
+    now="$(seen)" last="$(cat "$STATE/stamp" 2> /dev/null)"
+    [[ "$last" =~ ^[0-9]+$ ]] || last=0
+    [[ "$(cat "$STATE/seen" 2> /dev/null)" == "$now" ]] && (( $(date +%s) - last < 86400 )) && exit 0
     mode=hook
 fi
 
@@ -340,7 +341,7 @@ date +%s > "$STATE/stamp"
 printf '%s\n' "$(seen)" > "$STATE/seen"
 if [[ $mode == hook ]]; then
     if (( open > 0 )) && command -v notify-send > /dev/null; then
-        notify-send -a "update-check" "After the Omarchy update: $open thing(s) to look at" \
+        notify-send -a "update-check" "update-check: $open thing(s) to look at" \
             "Run update-check in a terminal; new terminals say so until it is clear" || true
     fi
     exit 0

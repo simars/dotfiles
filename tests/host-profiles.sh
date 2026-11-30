@@ -3106,7 +3106,7 @@ EOF_UC
         "$(grep -c '^CHECK: user service broken.service failed (systemctl --user status broken.service)' <<< "$out") $(grep -c 'pacman.conf.pacnew: a package.s new config waits' <<< "$out")"
     check "update-check: exit 1 and the count saved for the notice" "1 11" "$rc $(cat "$uc/state/update-check/open")"
     check "update-check --notice: one line with the count" \
-        "update-check: 11 thing(s) to look at since the last Omarchy update; run update-check (it clears once fixed)" "$(uc_run --notice)"
+        "update-check: 11 thing(s) to look at; run update-check (it clears once fixed)" "$(uc_run --notice)"
     rm -f "$uc/notified"; uc_run --hook > /dev/null; rc=$?
     check "update-check --hook: never fails, and notifies when anything needs a look" "0 1" "$rc $(grep -c 'thing(s) to look at' "$uc/notified")"
     uc_clean; uc_run > /dev/null
@@ -3149,14 +3149,21 @@ EOF_UC
     out="$(uc_mac)"; rc=$?
     check "update-check on a Mac: a privacy permission and a changed file need a look; exit 1" "1 1 2 1" \
         "$(grep -c '^CHECK: privacy permission: Hammerspoon: Screen Recording not asked yet (Caps+V): press Caps+V once$' <<< "$out") $(grep -c '^CHECK: changed outside chezmoi: ~/.gitmessage ' <<< "$out") $(cat "$uc/state/update-check/open") $rc"
-    check "update-check --notice on a Mac names the macOS update" \
-        "update-check: 2 thing(s) to look at since the last macOS update; run update-check (it clears once fixed)" "$(uc_mac --notice)"
+    check "update-check --notice on a Mac: the count and the command" \
+        "update-check: 2 thing(s) to look at; run update-check (it clears once fixed)" "$(uc_mac --notice)"
     : > "$uc/permissions"; : > "$uc/status"; rm -f "$uc/state/update-check/report"
     check "update-check --if-changed on a Mac: nothing while sw_vers is as at the last report" "no" \
         "$(uc_mac --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)"
     echo 25C60 > "$uc/sw-build"
     check "update-check --if-changed on a Mac: runs after a macOS update (new build), and the notice clears" "yes|" \
         "$(uc_mac --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)|$(uc_mac --notice)"
+    # Drift made by hand or by an app between OS updates: a report older than a day is made again.
+    rm -f "$uc/state/update-check/report"; echo $(( $(date +%s) - 90000 )) > "$uc/state/update-check/stamp"
+    check "update-check --if-changed: runs when the last report is older than a day, OS unchanged" "yes" \
+        "$(uc_mac --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)"
+    rm -f "$uc/state/update-check/report"; echo $(( $(date +%s) - 3600 )) > "$uc/state/update-check/stamp"
+    check "update-check --if-changed: not again within the day" "no" \
+        "$(uc_mac --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)"
 fi
 
 echo "$pass passed, $fail failed"
