@@ -109,6 +109,11 @@ Agents must strictly uphold these architectural guarantees at all times:
 
 **Worktrees go outside the source directory:** `git worktree add ~/.local/share/chezmoi-worktrees/<name> -b <branch>`, never under `~/.local/share/chezmoi` (not `.claude/worktrees/` either; move one out with `git worktree move`). `chezmoi execute-template`, which `tests/host-profiles.sh` uses to render, also reads `.chezmoitemplates/` and `.chezmoidata/` from nested folders, and a nested copy wins over the root one (`.chezmoiignore` does not stop it). A stale worktree inside therefore makes the tests and template previews use its old files: 6 false test failures on 2026-11-19. `chezmoi apply`, `diff` and `cat` ignore nested folders, so applies are not affected. If tests fail oddly in the source directory, check `git worktree list` first.
 
+**Before removing a package, an app or a tool,** find everything that uses it, in Homebrew and outside it, and say what you found before you remove it:
+- Homebrew: `brew uses --installed NAME` (what depends on it), and remember that `brew uninstall` also autoremoves dependencies it alone pulled in (removing one formula once took `node` with it).
+- Outside Homebrew: launchd plists (`~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons`) and systemd units (`systemctl --user cat`, `~/.config/systemd`), MCP configs (`~/.claude.json`, `~/.cursor/mcp.json`, `~/.copilot`, VS Code's `mcp.json`) and their wrapper scripts, editor settings, cron, and this repository (`rg NAME`). A launchd service once pointed into a deleted `~/.nvm`, and three MCP wrapper scripts lost their `node`.
+- On Omarchy, removing a package Omarchy installed can break its menus or hooks: leave Omarchy's own packages alone.
+
 **File modes never follow the caller's umask:** `.chezmoi.toml.tmpl` pins `umask = 0o022`. Agent shells run with umask 077, where an unpinned chezmoi reports every file as changed and an apply makes them 600/700. A machine gets the pin at its next `chezmoi init` (`machines-update` runs `chezmoi update --init`).
 
 When performing tasks in this repository, follow this execution sequence:
