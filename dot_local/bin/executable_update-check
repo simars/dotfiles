@@ -17,10 +17,12 @@
 #
 # What it looks at (read-only). Every host: files chezmoi manages that changed outside it (each names how to keep yours
 # or take ours); git credential helpers and links in ~/.local/bin that point at nothing. A Mac: the macOS settings
-# this setup keeps the same everywhere ([[macos_defaults]]) and the privacy permissions it needs (mac-permissions). Omarchy: the Omarchy guides' verdicts (setup-guides); Hyprland's config errors, keys bound twice
-# where one is ours (the marked guide blocks in bindings.lua), and Omarchy defaults that our keys replace (new ones
-# need a look); configs Omarchy replaced (its NAME.bak.<epoch> copies); Omarchy stock files the shared configs were
-# merged from (docs/omarchy-stock); links in the Omarchy hooks; failed services; .pacnew/.pacsave files in /etc.
+# this setup keeps the same everywhere ([[macos_defaults]]), the privacy permissions it needs (mac-permissions), and
+# the Mac guides' verdicts (~/guides/macos: remote-access's Baseline needs a look, always-on is information).
+# Omarchy: the Omarchy guides' verdicts (setup-guides); Hyprland's config errors, keys bound twice where one is ours
+# (the marked guide blocks in bindings.lua), and Omarchy defaults that our keys replace (new ones need a look); configs
+# Omarchy replaced (its NAME.bak.<epoch> copies); Omarchy stock files the shared configs were merged from
+# (docs/omarchy-stock); links in the Omarchy hooks; failed services; .pacnew/.pacsave files in /etc.
 # State: ${XDG_STATE_HOME:-~/.local/state}/update-check (report, open count, replaced keys, stamp).
 set -uo pipefail
 
@@ -40,7 +42,7 @@ for arg in "$@"; do
         --hook) mode=hook ;;
         --if-changed) mode=if-changed ;;
         -v) verbose=1 ;;
-        -h | --help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "usage: update-check [--notice | --hook | --if-changed] [-v]" >&2; exit 2 ;;
     esac
 done
@@ -286,6 +288,39 @@ settings() {
     [[ $found == 0 ]] && ok "macOS settings match the repo"
 }
 
+# The Mac guides in ~/guides/macos (from the private ~/.cfg; a Mac without them is not reported). remote-access's Baseline
+# is for every Mac, so NOT READY is a check per [ ] line under "Baseline"; always-on suits only a Mac that stays home,
+# so its verdict is information. Both status scripts are read-only and need no sudo.
+mac_guides() {
+    local dir="${HOME}/guides/macos" out verdict line section="" found=0
+    if [[ -f "$dir/remote-access/status.sh" ]]; then
+        say bash "$dir/remote-access/status.sh"
+        out="$(bash "$dir/remote-access/status.sh" 2>&1)"
+        verdict="$(sed -n 's/^VERDICT: //p' <<< "$out" | tail -1)"
+        case "$verdict" in
+            READY*) ok "remote access: READY (~/guides/macos/remote-access)" ;;
+            "NOT READY"*)
+                while IFS= read -r line; do
+                    case "$line" in
+                        Baseline*) section=baseline; continue ;;
+                        "" | " "*) ;;
+                        *) section="" ;;
+                    esac
+                    [[ $section == baseline && "$line" == "  [ ] "* ]] || continue
+                    found=1
+                    check "remote access: ${line#"  [ ] "} (in ~/guides/macos/remote-access)"
+                done <<< "$out"
+                [[ $found == 1 ]] || check "remote access: NOT READY (bash ~/guides/macos/remote-access/status.sh)" ;;
+            *) info "remote access: no verdict from ~/guides/macos/remote-access/status.sh" ;;
+        esac
+    fi
+    if [[ -f "$dir/always-on/status.sh" ]]; then
+        say bash "$dir/always-on/status.sh"
+        verdict="$(bash "$dir/always-on/status.sh" 2>&1 | sed -n 's/^VERDICT: //p' | tail -1)"
+        info "always-on: ${verdict%%.*} (~/guides/macos/always-on/status.sh)"
+    fi
+}
+
 permissions() {
     local bin="${MAC_PERMISSIONS_BIN:-$(command -v mac-permissions || echo "$HOME/.local/bin/mac-permissions")}" out rc=0 line
     [[ -x "$bin" ]] || { info "mac-permissions not installed; privacy permissions not checked"; return; }
@@ -332,6 +367,7 @@ report() {
         settings
         dangling
         permissions
+        mac_guides
         summary
         return
     fi

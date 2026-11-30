@@ -3292,6 +3292,29 @@ EOF_UC
     check "update-check on a Mac: a settings script without the check-only mode is never run" "0 1" \
         "$(grep -c WROTE <<< "$out") $(grep -c '^INFO:  this chezmoi source has no check-only settings run' <<< "$out")"
     rm -f "$uc/src/run_after_97_macos_defaults.sh.tmpl"
+    # The Mac guides (private ~/.cfg): remote-access's Baseline is for every Mac, always-on only for one that stays home.
+    : > "$uc/permissions"; : > "$uc/status"
+    mg="$uc/home/guides/macos"; mkdir -p "$mg/remote-access" "$mg/always-on"
+    printf '%s\n' 'echo "Baseline (every Mac)"' 'echo "  [x] Remote Login (SSH) is on"' 'echo "  [ ] Touch ID for sudo is off: ./apply.sh"' \
+        'echo' 'echo "Decide per Mac (apply.sh leaves these alone)"' 'echo "  [ ] Firewall is off (every Mac today)"' \
+        'echo "VERDICT: NOT READY. Fix the [ ] lines under Baseline."' > "$mg/remote-access/status.sh"
+    printf '%s\n' 'echo "  [ ] on AC: idle sleep after 1 min"' \
+        'echo "VERDICT: REGULAR. It sleeps; at home on AC, ssh <mac> wakes it."' > "$mg/always-on/status.sh"
+    out="$(uc_mac)"; rc=$?
+    check "update-check on a Mac: remote access NOT READY is one check per Baseline gap; the per-Mac decisions are not; always-on is INFO" "1 0 1 1 1" \
+        "$(grep -c '^CHECK: remote access: Touch ID for sudo is off: ./apply.sh (in ~/guides/macos/remote-access)$' <<< "$out") $(grep -c 'Firewall' <<< "$out") $(grep -c '^INFO:  always-on: REGULAR (~/guides/macos/always-on/status.sh)$' <<< "$out") $(grep -c '^CHECK:' <<< "$out") $rc"
+    printf '%s\n' 'echo "VERDICT: READY. Remote Login, Screen Sharing and Touch ID for sudo are on."' > "$mg/remote-access/status.sh"
+    out="$(uc_mac)"; rc=$?
+    check "update-check on a Mac: remote access READY is one OK line, nothing to look at" "1 0 0" \
+        "$(grep -c '^OK:    remote access: READY (~/guides/macos/remote-access)$' <<< "$out") $(grep -c '^CHECK:' <<< "$out") $rc"
+    printf '%s\n' 'echo "VERDICT: NOT READY. Fix the [ ] lines under Baseline."' > "$mg/remote-access/status.sh"
+    check "update-check on a Mac: NOT READY with no Baseline line it can name is still one check" 1 \
+        "$(uc_mac | grep -c '^CHECK: remote access: NOT READY (bash ~/guides/macos/remote-access/status.sh)$')"
+    printf 'echo nothing\n' > "$mg/remote-access/status.sh"; rm "$mg/always-on/status.sh"
+    out="$(uc_mac)"
+    check "update-check on a Mac: a guide that prints no verdict is INFO; a missing guide is silent" "1 0" \
+        "$(grep -c '^INFO:  remote access: no verdict from ~/guides/macos/remote-access/status.sh$' <<< "$out") $(grep -c 'always-on' <<< "$out")"
+    rm -rf "$uc/home/guides"
     : > "$uc/permissions"; : > "$uc/status"; rm -f "$uc/state/update-check/report"
     check "update-check --if-changed on a Mac: nothing while sw_vers is as at the last report" "no" \
         "$(uc_mac --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)"

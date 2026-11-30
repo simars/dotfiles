@@ -542,6 +542,7 @@ On Omarchy, `omarchy update` runs `update-check` at its end (Omarchy's post-upda
 | `changed outside chezmoi` | a file chezmoi manages was rewritten (by the OS, the app or you) | the line names both ways: keep yours (`chezmoi re-add`, `chezmoi merge` for a template, or edit the `modify_` script) or ours (`chezmoi apply FILE`) |
 | `macOS setting ... is X here, Y in the repo` (Mac) | a setting from `[[macos_defaults]]` was changed (in System Settings, or by a macOS update) | keep yours: set it in `.chezmoidata/macos.toml`; ours: `chezmoi apply` (the next apply puts it back anyway) |
 | `privacy permission: ...` (Mac) | macOS has a permission this setup needs denied or not asked yet (an update can reset them) | at the Mac: `mac-permissions --open` |
+| `remote access: ...` (Mac) | a Baseline line of `~/guides/macos/remote-access` is off (Remote Login, Screen Sharing, Touch ID for sudo); its per-Mac decisions are not reported, and always-on's verdict is INFO only | `cd ~/guides/macos/remote-access && ./status.sh`, then `./apply.sh` (sudo) or the System Settings page it names |
 | `Omarchy's stock ... changed` | a file the shared tmux, Herdr or shell configs were merged from changed | merge it into the chezmoi source, refresh `docs/omarchy-stock/` |
 | `git ... runs ..., which is gone` / `broken link` | a helper or link points at a program that moved (a mise tool that became a package) | point it at the program on `PATH` |
 | failed service, `.pacnew` | as it says | `systemctl status`, `sudo pacdiff` |
