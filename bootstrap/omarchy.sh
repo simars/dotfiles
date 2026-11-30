@@ -5,8 +5,8 @@
 #   bash <(curl -fsSL https://raw.githubusercontent.com/simars/dotfiles/main/bootstrap/omarchy.sh) --with-remote-unlock
 #
 # Safe to run again: every step checks first and skips what is done, so after a stop (the SSH key, a failed step)
-# fix the cause and run the same command. It pauses only where you must act: sudo password, chezmoi's three
-# questions (email, name, work machine), the Tailscale login link, the SSH key passphrase.
+# fix the cause and run the same command. It pauses only where you must act: sudo password, chezmoi's four
+# questions (Git email and name, work email or none, work GitHub orgs), the Tailscale login link, the SSH key passphrase.
 #
 #   1. chezmoi and git                  omarchy pkg add
 #   2. dotfiles, packages, apps,        chezmoi init --apply (public repository, https): packages.toml (omarchy pkg add),
@@ -15,8 +15,7 @@
 #                                       saved once with ssh-key-remember; GitHub reached over SSH
 #   4. ~/.cfg and the rest              the private bare repository's installer (~/guides/install.sh): checkout and
 #                                       settings, Claude Code login and ai-tooling, gh login, the guides (setup-guides
-#                                       apply: zsh, terminals-clipboard, wave-keys, window-rescue, window-keys,
-#                                       caps-prefix); it asks before each step
+#                                       apply: omarchy_guides in .chezmoidata/omarchy.toml); it asks before each step
 #   5. remote disk unlock (opt-in)      --with-remote-unlock: that guide's apply.sh, then its README for the router steps
 #   6. summary                          the requirement check and every guide's verdict
 # Every command that changes the machine is printed (as "$ command") before it runs.

@@ -99,8 +99,8 @@ and apps whose config just changed and need a reload. Follow it until it says no
      the first unlock at the machine.
    - It installs chezmoi and git, then applies the dotfiles, packages, apps, runtimes, Tailscale, 1Password and shell
      plugins. It checks your SSH key, clones `~/.cfg` and runs its installer (`~/guides/install.sh`), which asks
-     about the Claude Code login, ai-tooling, the `gh` login and the guides (zsh, terminals-clipboard, wave-keys,
-     window-rescue, window-keys, caps-prefix). Every command is printed before it runs.
+     about the Claude Code login, ai-tooling, the `gh` login and the guides (`omarchy_guides` in
+     `.chezmoidata/omarchy.toml`). Every command is printed before it runs.
    - It pauses for the sudo password, chezmoi's four questions (as on the Mac: Git email and name, work email or
      `none`, work GitHub orgs), the Tailscale login link, the SSH key and its passphrase.
    - It is safe to run again: after any stop, fix what it says and run the same command.
