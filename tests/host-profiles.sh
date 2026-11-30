@@ -638,13 +638,13 @@ for host in $hosts; do check "$host manages Copilot CLI's settings" yes "$(manag
 # The JSON agents share .chezmoitemplates/modify-json.sh: the intents (vim keys, copy on select, mouse) arrive as the jq
 # arguments $vim, $copy and $mouse. A `false` writes the agent's opposite value; it does not leave the key alone.
 if command -v jq > /dev/null 2>&1; then
-    render omarchy private_dot_copilot/modify_settings.json.tmpl > "$work/copilot.sh"
+    render omarchy private_dot_copilot/modify_private_settings.json.tmpl > "$work/copilot.sh"
     render omarchy dot_claude/modify_private_settings.json.tmpl > "$work/claude.sh"
     render omarchy dot_cursor/modify_cli-config.json.tmpl > "$work/cursor.sh"
     render omarchy dot_gemini/antigravity-cli/modify_private_settings.json.tmpl > "$work/antigravity.sh"
     off='{"vim_keys":false,"copy_on_select":false,"mouse":false}'
     false_data="$(host_data omarchy | jq -c ".agent_usability = $off")"
-    chezmoi --source . --override-data "$false_data" execute-template < private_dot_copilot/modify_settings.json.tmpl > "$work/copilot-false.sh"
+    chezmoi --source . --override-data "$false_data" execute-template < private_dot_copilot/modify_private_settings.json.tmpl > "$work/copilot-false.sh"
     chezmoi --source . --override-data "$false_data" execute-template < dot_claude/modify_private_settings.json.tmpl > "$work/claude-false.sh"
     chezmoi --source . --override-data "$false_data" execute-template < dot_cursor/modify_cli-config.json.tmpl > "$work/cursor-false.sh"
     chezmoi --source . --override-data "$false_data" execute-template < dot_gemini/antigravity-cli/modify_private_settings.json.tmpl > "$work/antigravity-false.sh"
@@ -698,6 +698,7 @@ if command -v jq > /dev/null 2>&1; then
     check "Antigravity: settings.json is private, the folders are not" "yes" "$([[ -f dot_gemini/antigravity-cli/modify_private_settings.json.tmpl && ! -e private_dot_gemini && ! -e dot_gemini/private_antigravity-cli ]] && echo yes || echo no)"
     # ~/.claude is a 755 folder (dot_), only settings.json is 600 (private_ in the script's name).
     check "Claude: settings.json is private, the folder is not" "yes" "$([[ -f dot_claude/modify_private_settings.json.tmpl && ! -e private_dot_claude ]] && echo yes || echo no)"
+    check "Copilot: settings.json is private, the folder already is" "yes" "$([[ -f private_dot_copilot/modify_private_settings.json.tmpl && ! -e private_dot_copilot/modify_settings.json.tmpl ]] && echo yes || echo no)"
     # Codex keeps its settings in TOML: [tui] vim_mode_default and copy_on_select (a lowercase enum, auto|always|never);
     # it has no mouse setting. The script has no jq dependency; the shared awk body is toml-section-set.awk.sh.
     render omarchy dot_codex/modify_private_config.toml.tmpl > "$work/codex.sh"

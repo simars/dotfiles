@@ -101,6 +101,8 @@
 
 ### Task 4: The deploy step temp file is removed on interrupt
 
+> **Done 2026-11-30, as planned.** bash runs the TERM/INT trap once the running step's command returns (Ctrl-C stops both at once), so the test's stub sleeps 2 s, not 30.
+
 **Files:**
 - Modify: `~/ai-tooling/scripts/deploy.sh` (`deploy_step`)
 - Test: `~/ai-tooling/scripts/tests/test_deploy.sh`
@@ -110,13 +112,15 @@
 - Traps: `EXIT` removes `$STEP_TMP` if set. `INT` and `TERM` remove it and exit 130 or 143. An EXIT-only trap does not run when the script is killed by SIGTERM, which is the leak this task closes.
 - The trap must not hide a normal non-zero exit: EXIT only deletes the file.
 
-- [ ] **Step 1: Write the failing test.** A stub step runs `sleep 30`. Start `deploy.sh` in the background with `TMPDIR` set to an empty scratch dir, `kill -TERM` it after it has printed the `+` line, wait, and assert the scratch dir has no `ai-tooling-step.*` file. A normal successful stub run also leaves none (already true; keep a temp_left-style assert if one is not already next to that run).
-- [ ] **Step 2: Run** `bash ~/ai-tooling/scripts/tests/test_deploy.sh`. Expected: FAIL (the file remains).
-- [ ] **Step 3: Implement** the global and the traps. Do not trap inside `deploy_step` in a way that replaces the script's EXIT trap on the second step; set the traps once at startup.
-- [ ] **Step 4: Re-run.** Expected: pass.
-- [ ] **Step 5: Commit** from `$HOME`: `fix: remove the deploy step temp file on interrupt`.
+- [x] **Step 1: Write the failing test.** A stub step runs `sleep 30`. Start `deploy.sh` in the background with `TMPDIR` set to an empty scratch dir, `kill -TERM` it after it has printed the `+` line, wait, and assert the scratch dir has no `ai-tooling-step.*` file. A normal successful stub run also leaves none (already true; keep a temp_left-style assert if one is not already next to that run).
+- [x] **Step 2: Run** `bash ~/ai-tooling/scripts/tests/test_deploy.sh`. Expected: FAIL (the file remains).
+- [x] **Step 3: Implement** the global and the traps. Do not trap inside `deploy_step` in a way that replaces the script's EXIT trap on the second step; set the traps once at startup.
+- [x] **Step 4: Re-run.** Expected: pass.
+- [x] **Step 5: Commit** from `$HOME`: `fix: remove the deploy step temp file on interrupt`.
 
 ### Task 5: Herdr's time limit escalates to KILL
+
+> **Done 2026-11-30, adapted:** `limit-cmd.pl` is found beside `deploy.sh` (`$(dirname "$0")`), not under `AI_HOME`, because the tests point `AI_HOME` at stub folders. The gtimeout stand-in drops its first three arguments (`-k 5 60`) before `exec`. The skill steps (`herdr --skill`, `herdr-app --skill`, `hc --skill`) and `claude-plugins` use the same wrapper, so they get the KILL too.
 
 **Files:**
 - Modify: `~/ai-tooling/scripts/deploy.sh` (`TIMEOUT_CMD`, the timeout exit check)
@@ -129,16 +133,18 @@
 - When neither binary exists, the wrapper is `perl <AI_HOME>/scripts/limit-cmd.pl SECONDS 5 --`. The perl program forks, `exec`s the command, sends TERM at SECONDS, and if the child is still alive five seconds later sends KILL. It exits 142 when TERM ended the child and 137 when KILL did. Both already count as a timeout (142 today, 137 from this task).
 - Update the header comment that lists the wrapper.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `wrap_prefix` in the test prints `timeout -k 5 60 ` when `timeout` exists, else `gtimeout -k 5 60 `. Existing herdr `+` line asserts keep passing once both sides match.
   - Hide `timeout` with the existing farm, put a `gtimeout` script on PATH that records its arguments and `exec`s `"$@"`, and assert the printed status line starts `+ gtimeout -k 5 60 herdr integration status`.
   - A herdr stub that `trap '' TERM` and sleeps 30, with `AI_DEPLOY_HERDR_TIMEOUT=1`, finishes in under 8 seconds, the step fails, and the output contains `timed out after 1 s`. Run that once under `timeout` and once with `timeout` and `gtimeout` hidden (the perl program).
-- [ ] **Step 2: Run** `bash ~/ai-tooling/scripts/tests/test_deploy.sh`. Expected: FAIL.
-- [ ] **Step 3: Implement** the flags, the exit check (`124` or `137` or the perl `142`), and `limit-cmd.pl`.
-- [ ] **Step 4: Re-run.** Expected: pass.
-- [ ] **Step 5: Commit** from `$HOME`: `fix: kill a Herdr command that ignores the time limit`.
+- [x] **Step 2: Run** `bash ~/ai-tooling/scripts/tests/test_deploy.sh`. Expected: FAIL.
+- [x] **Step 3: Implement** the flags, the exit check (`124` or `137` or the perl `142`), and `limit-cmd.pl`.
+- [x] **Step 4: Re-run.** Expected: pass.
+- [x] **Step 5: Commit** from `$HOME`: `fix: kill a Herdr command that ignores the time limit`.
 
 ### Task 6: Herdr skill temp files, symlinks, and the warning
+
+> **Done 2026-11-30, adapted:** the code moved into `generated_skill_step` (shared by herdr, herdr-app and herdr-core), so all three get it, and the file warning says "the <tool> skill". The age threshold is the time limit plus the 5 s KILL grace from Task 5, since a live temp file can be that old.
 
 **Files:**
 - Modify: `~/ai-tooling/scripts/deploy.sh` (`herdr_skill_step`)
@@ -151,16 +157,18 @@
   - a directory: keep today's words (`remove it, or touch <marker> to let ai-tooling manage it`);
   - a regular file: `⚠ <dir> is a file, so Herdr's skill is not installed there (move it aside; a directory can then be managed with <marker>)`. Do not tell the operator to `touch` a path inside the file.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - Backdate two `.SKILL.md.*` files with `touch -t 200001010000` and `touch` a third with the current time. A real run removes only the old ones and prints `rm -f` for them. A `--dry-run` prints `rm -f` for the old ones and deletes nothing.
   - Symlink folder: output contains `is a link` and does not contain `herdr --skill`.
   - `herdr` as a regular file, skill text would change: exit 0, the file's bytes unchanged, the warning names it as a file and does not say `touch`.
-- [ ] **Step 2: Run** `bash ~/ai-tooling/scripts/tests/test_deploy.sh`. Expected: FAIL.
-- [ ] **Step 3: Implement.** The age check and the dry-run `rm` lines happen in the dry-run branch too, before the early return for a link. A link returns before `herdr --skill` and before creating a temp file.
-- [ ] **Step 4: Re-run.** Expected: pass.
-- [ ] **Step 5: Commit** from `$HOME`: `fix: Herdr skill cleanup skips live temps and unusable folders`.
+- [x] **Step 2: Run** `bash ~/ai-tooling/scripts/tests/test_deploy.sh`. Expected: FAIL.
+- [x] **Step 3: Implement.** The age check and the dry-run `rm` lines happen in the dry-run branch too, before the early return for a link. A link returns before `herdr --skill` and before creating a temp file.
+- [x] **Step 4: Re-run.** Expected: pass.
+- [x] **Step 5: Commit** from `$HOME`: `fix: Herdr skill cleanup skips live temps and unusable folders`.
 
 ### Task 7: Copilot's settings file is private
+
+> **Done 2026-11-30, as planned.** No doc named the old source file. `chezmoi dump` shows perm 384 (0600) for both `~/.copilot/settings.json` and `~/.claude/settings.json`.
 
 **Files:**
 - Rename: `private_dot_copilot/modify_settings.json.tmpl` → `private_dot_copilot/modify_private_settings.json.tmpl`
@@ -170,11 +178,11 @@
 **Interfaces:**
 - The rendered script is the same program. Only the source name changes, so chezmoi treats `~/.copilot/settings.json` as private (mode `0600`). The directory stays `private_dot_copilot`.
 
-- [ ] **Step 1: Write the failing test.** `[[ -f private_dot_copilot/modify_private_settings.json.tmpl && ! -e private_dot_copilot/modify_settings.json.tmpl ]]` plus the existing render paths updated to the new name. Mirror the Claude check's wording: `Copilot: settings.json is private, the folder already is`.
-- [ ] **Step 2: Run** `bash tests/host-profiles.sh`. Expected: FAIL.
-- [ ] **Step 3: Rename** with `git mv`. Update the test paths and any doc mention.
-- [ ] **Step 4: Re-run.** Expected: `0 failed`.
-- [ ] **Step 5: Commit** in the chezmoi worktree: `fix: keep Copilot settings.json private`.
+- [x] **Step 1: Write the failing test.** `[[ -f private_dot_copilot/modify_private_settings.json.tmpl && ! -e private_dot_copilot/modify_settings.json.tmpl ]]` plus the existing render paths updated to the new name. Mirror the Claude check's wording: `Copilot: settings.json is private, the folder already is`.
+- [x] **Step 2: Run** `bash tests/host-profiles.sh`. Expected: FAIL.
+- [x] **Step 3: Rename** with `git mv`. Update the test paths and any doc mention.
+- [x] **Step 4: Re-run.** Expected: `0 failed`.
+- [x] **Step 5: Commit** in the chezmoi worktree: `fix: keep Copilot settings.json private`.
 
 ### Task 8: An unchanged Claude settings file is mode 0600
 
