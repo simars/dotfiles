@@ -62,10 +62,13 @@ Library/**
 .config/foot/**
 # setup-guides: Omarchy's guides (~/guides/omarchy), Omarchy only.
 .local/bin/setup-guides
-# update-check and the Omarchy hooks that run it after an update and after a reboot: Omarchy only.
-.local/bin/update-check
+# The Omarchy hooks that run update-check after an update and after a reboot: Omarchy only.
 .config/omarchy
 .config/omarchy/**
+{{ end }}
+# update-check: Omarchy (its hooks run it) and the Macs (~/.zshrc runs it when macOS changed); other Linux has neither.
+{{ if and (ne .chezmoi.os "darwin") (ne (dig "osRelease" "id" "" .chezmoi) "omarchy") }}
+.local/bin/update-check
 {{ end }}
 # dictation-switch: the Macs (Apple or Superwhisper) and Omarchy (Voxtype or Superwhisper); other Linux has neither.
 {{ if and (eq .chezmoi.os "linux") (ne (dig "osRelease" "id" "" .chezmoi) "omarchy") }}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# update-check: after an Omarchy update, one report of what it changed that this setup cares about, so what broke is
-# found at once instead of by surprise. Omarchy only. Cheatsheet: "After an Omarchy Update".
+# update-check: after an OS update (Omarchy or macOS), one report of what it changed that this setup cares about, so
+# what broke is found at once instead of by surprise. Omarchy and the Macs. Cheatsheet: "After an OS Update".
 #
 #   update-check              the report: CHECK lines need a look (each names the command that shows more or fixes it),
 #                             INFO lines are for information. Saves it; exit 1 when anything needs a look.
@@ -9,15 +9,17 @@
 #                             not mean a missed problem. Run update-check again after fixing, and the line goes.
 #   update-check --hook       for Omarchy's post-update hook: the report, plus a desktop notification when anything
 #                             needs a look. Never fails.
-#   update-check --if-changed for the post-boot hook: --hook, only when Omarchy's version or the last package
-#                             transaction changed since the last report (a reboot after an update)
+#   update-check --if-changed --hook, only when the OS changed since the last report: on Omarchy its version or the
+#                             last package transaction (the post-boot hook, a reboot after an update); on a Mac the
+#                             macOS version or build (~/.zshrc starts it in the background; a Mac has no update hook)
 #   -v                        print each command (+ ...) before it runs
 #
-# What it looks at (read-only): the Omarchy guides' verdicts (setup-guides); Hyprland's config errors, keys bound twice
+# What it looks at (read-only). Every host: files chezmoi manages that changed outside it (each names how to keep yours
+# or take ours); git credential helpers and links in ~/.local/bin that point at nothing. A Mac: the privacy permissions
+# this setup needs (mac-permissions). Omarchy: the Omarchy guides' verdicts (setup-guides); Hyprland's config errors, keys bound twice
 # where one is ours (the marked guide blocks in bindings.lua), and Omarchy defaults that our keys replace (new ones
-# need a look); configs Omarchy replaced (its NAME.bak.<epoch> copies); files chezmoi manages that changed outside it;
-# Omarchy stock files the shared configs were merged from (docs/omarchy-stock); git credential helpers and links in
-# ~/.local/bin and the Omarchy hooks that point at nothing; failed services; .pacnew/.pacsave files in /etc.
+# need a look); configs Omarchy replaced (its NAME.bak.<epoch> copies); Omarchy stock files the shared configs were
+# merged from (docs/omarchy-stock); links in the Omarchy hooks; failed services; .pacnew/.pacsave files in /etc.
 # State: ${XDG_STATE_HOME:-~/.local/state}/update-check (report, open count, replaced keys, stamp).
 set -uo pipefail
 
@@ -27,6 +29,9 @@ BINDINGS="${UPDATE_CHECK_BINDINGS:-$HOME/.config/hypr/bindings.lua}"
 ETC="${UPDATE_CHECK_ETC:-/etc}"
 PACMAN_LOG="${UPDATE_CHECK_PACMAN_LOG:-/var/log/pacman.log}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+OS="${UPDATE_CHECK_OS:-$OSTYPE}"
+is_mac() { [[ $OS == darwin* ]]; }
+os_name() { if is_mac; then echo macOS; else echo Omarchy; fi; }
 
 mode=report verbose=0
 for arg in "$@"; do
@@ -43,7 +48,7 @@ done
 if [[ $mode == notice ]]; then
     open="$(cat "$STATE/open" 2> /dev/null)" || exit 0
     [[ "$open" =~ ^[1-9][0-9]*$ ]] || exit 0
-    echo "update-check: $open thing(s) to look at since the last Omarchy update; run update-check (it clears once fixed)"
+    echo "update-check: $open thing(s) to look at since the last $(os_name) update; run update-check (it clears once fixed)"
     exit 0
 fi
 
@@ -52,9 +57,12 @@ say() { [[ $verbose == 1 ]] && { printf '+'; printf ' %q' "$@"; printf '\n'; } >
 
 omarchy_version() { omarchy version 2> /dev/null || echo unknown; }
 last_transaction() { grep -E '\[ALPM\] transaction completed' "$PACMAN_LOG" 2> /dev/null | tail -1 | cut -d' ' -f1; }
+macos_version() { printf '%s (%s)' "$(sw_vers -productVersion 2> /dev/null)" "$(sw_vers -buildVersion 2> /dev/null)"; }
+# seen: what --if-changed compares with the last report (an update changes it).
+seen() { if is_mac; then macos_version; else echo "$(omarchy_version) $(last_transaction)"; fi; }
 
 if [[ $mode == if-changed ]]; then
-    now="$(omarchy_version) $(last_transaction)"
+    now="$(seen)"
     [[ "$(cat "$STATE/seen" 2> /dev/null)" == "$now" ]] && exit 0
     mode=hook
 fi
@@ -210,9 +218,19 @@ dotfiles() {
     while IFS= read -r line; do
         [[ "${line:0:1}" == " " || -z "$line" ]] && continue
         changed=1
-        check "changed outside chezmoi: ~/${line:3} (chezmoi diff ~/${line:3}; chezmoi apply ~/${line:3} puts ours back)"
+        # shellcheck disable=SC2088 # a literal ~ for display, never expanded
+        local t="~/${line:3}" keep
+        # Keeping yours depends on the source: a plain file is copied back, a template merged, and a modify_ script
+        # (which sets only our keys in a file the app owns) is changed by hand.
+        case "$(basename "$(chezmoi source-path "$HOME/${line:3}" 2> /dev/null)")" in
+            modify_*) keep="change the script that sets our keys (chezmoi edit $t)" ;;
+            *.tmpl) keep="chezmoi merge $t" ;;
+            *) keep="chezmoi re-add $t" ;;
+        esac
+        check "changed outside chezmoi: $t (chezmoi diff $t shows how; keep yours: $keep; ours: chezmoi apply $t)"
     done < <(chezmoi status --exclude=scripts 2> /dev/null)
     [[ $changed == 0 ]] && ok "every file chezmoi manages is as it wrote it"
+    is_mac && return
     src="$(chezmoi source-path 2> /dev/null)/run_after_95_omarchy_stock_drift.sh.tmpl"
     [[ -f "$src" ]] || return
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/update-check.XXXXXX")"
@@ -235,7 +253,7 @@ dangling() {
             check "$line"
         done < <("$helper_check" 2> /dev/null)
     fi
-    # -type l and a test, not -xtype l (GNU only): a link whose target is gone.
+    # -type l and a test, not -xtype l (GNU only): a link whose target is gone. The hooks folder exists on Omarchy only.
     say find "$HOME/.local/bin" "$CONFIG/omarchy/hooks" -type l
     while IFS= read -r link; do
         [[ -z "$link" || -e "$link" ]] && continue
@@ -243,6 +261,19 @@ dangling() {
         check "broken link $(tilde "$link") -> $(readlink "$link")"
     done < <(find "$HOME/.local/bin" "$CONFIG/omarchy/hooks" -type l 2> /dev/null)
     [[ $found == 0 ]] && ok "no git helper or link points at nothing"
+}
+
+permissions() {
+    local bin="${MAC_PERMISSIONS_BIN:-$(command -v mac-permissions || echo "$HOME/.local/bin/mac-permissions")}" out rc=0 line
+    [[ -x "$bin" ]] || { info "mac-permissions not installed; privacy permissions not checked"; return; }
+    say "$bin" --brief
+    out="$("$bin" --brief 2>&1)" || rc=$?
+    case "$rc" in
+        0) ok "privacy permissions this setup needs are allowed (mac-permissions)" ;;
+        1) while IFS= read -r line; do [[ -n "$line" ]] && check "privacy permission: $line"; done <<< "$out"
+           info "at the Mac, mac-permissions --open opens each page" ;;
+        *) info "privacy permissions not checked here: ${out#mac-permissions: }" ;;
+    esac
 }
 
 services() {
@@ -272,6 +303,14 @@ pacnew() {
 }
 
 report() {
+    if is_mac; then
+        echo "update-check: macOS $(macos_version), $(date '+%Y-%m-%d %H:%M')"
+        dotfiles
+        dangling
+        permissions
+        summary
+        return
+    fi
     echo "update-check: Omarchy $(omarchy_version), $(date '+%Y-%m-%d %H:%M')"
     guides
     hyprland
@@ -280,6 +319,10 @@ report() {
     dangling
     services
     pacnew
+    summary
+}
+
+summary() {
     if (( checks > 0 )); then
         echo "==> $checks thing(s) to look at (the CHECK lines). After fixing, run update-check again."
     else
@@ -294,7 +337,7 @@ open="$(grep -c '^CHECK:' <<< "$out")"
 tmp="$(mktemp "$STATE/report.XXXXXX")" && printf '%s\n' "$out" > "$tmp" && mv "$tmp" "$STATE/report"
 printf '%s\n' "$open" > "$STATE/open"
 date +%s > "$STATE/stamp"
-printf '%s\n' "$(omarchy_version) $(last_transaction)" > "$STATE/seen"
+printf '%s\n' "$(seen)" > "$STATE/seen"
 if [[ $mode == hook ]]; then
     if (( open > 0 )) && command -v notify-send > /dev/null; then
         notify-send -a "update-check" "After the Omarchy update: $open thing(s) to look at" \

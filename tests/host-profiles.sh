@@ -2966,18 +2966,26 @@ check "dotfiles-behind: another fetch running is left alone" "another fetch is r
 check "dotfiles-behind: a fetch never removes a lock that is not its own" yes \
     "$(mkdir -p "$db/state/dotfiles-behind/lock"; echo 999999 > "$db/state/dotfiles-behind/lock/pid"; db_run --fetch > /dev/null; [[ -d "$db/state/dotfiles-behind/lock" ]] && echo yes; rm -rf "$db/state/dotfiles-behind/lock")"
 
-# update-check (Omarchy only): one report after an Omarchy update. Every program it calls is a stand-in in a scratch
-# folder (setup-guides, hyprctl, chezmoi, systemctl, omarchy, notify-send); git reads a scratch global config.
-for host in darwin intel arch ubuntu; do
+# update-check (Omarchy and the Macs): one report after an OS update. Every program it calls is a stand-in in a scratch
+# folder (setup-guides, hyprctl, chezmoi, systemctl, omarchy, notify-send, sw_vers, mac-permissions); git reads a
+# scratch global config.
+for host in arch ubuntu; do
     check "$host has no update-check or Omarchy hooks" "no no no" \
+        "$(manages "$host" .local/bin/update-check) $(manages "$host" .config/omarchy/hooks/post-update.d/update-check.hook) $(manages "$host" .config/omarchy/hooks/post-boot.d/update-check.hook)"
+done
+for host in darwin intel; do
+    check "$host manages update-check, without the Omarchy hooks" "yes no no" \
         "$(manages "$host" .local/bin/update-check) $(manages "$host" .config/omarchy/hooks/post-update.d/update-check.hook) $(manages "$host" .config/omarchy/hooks/post-boot.d/update-check.hook)"
 done
 check "omarchy manages update-check and its post-update and post-boot hooks" "yes yes yes" \
     "$(manages omarchy .local/bin/update-check) $(manages omarchy .config/omarchy/hooks/post-update.d/update-check.hook) $(manages omarchy .config/omarchy/hooks/post-boot.d/update-check.hook)"
 check "the post-update hook runs update-check --hook, the post-boot one --if-changed, and neither can fail" "1 1 2" \
     "$(grep -c 'update-check" --hook || true$' dot_config/omarchy/hooks/post-update.d/update-check.hook) $(grep -c 'update-check" --if-changed > /dev/null 2>&1 || true$' dot_config/omarchy/hooks/post-boot.d/update-check.hook) $(cat dot_config/omarchy/hooks/*/update-check.hook | grep -c '^\[\[ -x \$HOME/.local/bin/update-check \]\] || exit 0$')"
-check "only Omarchy's zshrc shows the update-check line" "1 0" \
-    "$(render omarchy dot_zshrc.tmpl | grep -c '^    update-check --notice$') $(render darwin dot_zshrc.tmpl | grep -c 'update-check')"
+check "Omarchy's and the Macs' zshrc show the update-check line; Linux without Omarchy has none" "1 1 0" \
+    "$(render omarchy dot_zshrc.tmpl | grep -c '^    update-check --notice$') $(render darwin dot_zshrc.tmpl | grep -c '^    update-check --notice$') $(render arch dot_zshrc.tmpl | grep -c 'update-check')"
+# A Mac has no update hook: its shells start the check in the background, which runs only when sw_vers changed.
+check "only the Macs' zshrc starts update-check --if-changed in the background (Omarchy's hooks do it there)" "1 0" \
+    "$(render darwin dot_zshrc.tmpl | grep -c '^    update-check --if-changed < /dev/null > /dev/null 2>&1 &!$') $(render omarchy dot_zshrc.tmpl | grep -c 'update-check --if-changed')"
 if command -v jq > /dev/null 2>&1; then
     uc="$work/uc"
     mkdir -p "$uc/bin" "$uc/home/.local/bin" "$uc/home/.config/hypr" "$uc/omarchy/default/hypr/bindings" "$uc/etc" "$uc/src" "$uc/state"
@@ -2994,7 +3002,7 @@ EOF_UC
 case "$1" in
     status) cat "$UC/status" ;;
     managed) cat "$UC/managed" ;;
-    source-path) echo "$UC/src" ;;
+    source-path) if [ -n "${2:-}" ]; then awk -v t="$2" '$1 == t { print $2 }' "$UC/sources"; else echo "$UC/src"; fi ;;
     execute-template) cat ;;
 esac
 EOF_UC
@@ -3093,6 +3101,44 @@ EOF_UC
         "$(uc_run --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)"
     check "update-check without Hyprland: key checks skipped, said so" 1 \
         "$(UC_HYPR='' XDG_RUNTIME_DIR="$uc/none" uc_run | grep -c '^INFO:  Hyprland is not running here; key checks skipped$')"
+    # Each changed file names both ways out: keep yours (re-add a plain file, merge a template, edit a modify_ script)
+    # or take ours (apply).
+    uc_clean
+    printf 'MM .gitmessage\nMM .zshrc\nMM .cursor/cli-config.json\n' > "$uc/status"
+    printf '%s\n' "$uc/home/.gitmessage $uc/src/dot_gitmessage" "$uc/home/.zshrc $uc/src/dot_zshrc.tmpl" \
+        "$uc/home/.cursor/cli-config.json $uc/src/dot_cursor/modify_cli-config.json.tmpl" > "$uc/sources"
+    out="$(uc_run)"
+    check "update-check: a changed plain file: keep yours with re-add, ours with apply" 1 \
+        "$(grep -c '^CHECK: changed outside chezmoi: ~/.gitmessage (chezmoi diff ~/.gitmessage shows how; keep yours: chezmoi re-add ~/.gitmessage; ours: chezmoi apply ~/.gitmessage)$' <<< "$out")"
+    check "update-check: a changed template: keep yours with merge" 1 \
+        "$(grep -c '^CHECK: changed outside chezmoi: ~/.zshrc (.*keep yours: chezmoi merge ~/.zshrc; ours: chezmoi apply ~/.zshrc)$' <<< "$out")"
+    check "update-check: a file a modify_ script edits: keep yours by changing that script" 1 \
+        "$(grep -c '^CHECK: changed outside chezmoi: ~/.cursor/cli-config.json (.*keep yours: change the script that sets our keys (chezmoi edit ~/.cursor/cli-config.json); ours: chezmoi apply ~/.cursor/cli-config.json)$' <<< "$out")"
+    # A Mac: no guides, Hyprland, services or .pacnew; privacy permissions instead; --if-changed follows sw_vers.
+    printf '#!/bin/sh\ncase "$1" in -productVersion) cat "$UC/sw-version" ;; -buildVersion) cat "$UC/sw-build" ;; esac\n' > "$uc/bin/sw_vers"
+    printf '#!/bin/sh\n[ -s "$UC/permissions" ] || exit 0\ncat "$UC/permissions"; exit 1\n' > "$uc/bin/mac-permissions"
+    chmod +x "$uc/bin/sw_vers" "$uc/bin/mac-permissions"
+    echo 27.2 > "$uc/sw-version"; echo 25C56 > "$uc/sw-build"
+    uc_mac() { UPDATE_CHECK_OS=darwin25 uc_run "$@"; }
+    uc_clean; : > "$uc/permissions"; rm -rf "$uc/state"
+    printf '  zsh   VERDICT: CONFLICT. Not a Mac guide.\n' > "$uc/guides"; echo 'error' > "$uc/errors"
+    echo 'broken.service loaded failed failed Broken' > "$uc/failed-user"; touch "$uc/etc/pacman.conf.pacnew"
+    out="$(uc_mac)"; rc=$?
+    check "update-check on a Mac: names macOS, checks no Omarchy things, nothing to look at" "1|0|1|0" \
+        "$(grep -c '^update-check: macOS 27.2 (25C56), ' <<< "$out")|$(grep -ciE 'guide|hyprland|service|pacnew|omarchy' <<< "$out")|$(grep -c '^==> Nothing to look at.$' <<< "$out")|$rc"
+    echo 'Hammerspoon: Screen Recording not asked yet (Caps+V): press Caps+V once' > "$uc/permissions"
+    printf 'MM .gitmessage\n' > "$uc/status"
+    out="$(uc_mac)"; rc=$?
+    check "update-check on a Mac: a privacy permission and a changed file need a look; exit 1" "1 1 2 1" \
+        "$(grep -c '^CHECK: privacy permission: Hammerspoon: Screen Recording not asked yet (Caps+V): press Caps+V once$' <<< "$out") $(grep -c '^CHECK: changed outside chezmoi: ~/.gitmessage ' <<< "$out") $(cat "$uc/state/update-check/open") $rc"
+    check "update-check --notice on a Mac names the macOS update" \
+        "update-check: 2 thing(s) to look at since the last macOS update; run update-check (it clears once fixed)" "$(uc_mac --notice)"
+    : > "$uc/permissions"; : > "$uc/status"; rm -f "$uc/state/update-check/report"
+    check "update-check --if-changed on a Mac: nothing while sw_vers is as at the last report" "no" \
+        "$(uc_mac --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)"
+    echo 25C60 > "$uc/sw-build"
+    check "update-check --if-changed on a Mac: runs after a macOS update (new build), and the notice clears" "yes|" \
+        "$(uc_mac --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)|$(uc_mac --notice)"
 fi
 
 echo "$pass passed, $fail failed"

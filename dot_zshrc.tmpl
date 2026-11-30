@@ -351,12 +351,16 @@ if [[ -o interactive ]] && (( $+commands[dotfiles-behind] )); then
     dotfiles-behind
     dotfiles-behind --fetch-if-stale < /dev/null > /dev/null 2>&1 &!
 fi
-{{- if eq (dig "osRelease" "id" "" .chezmoi) "omarchy" }}
-# 9d. After an Omarchy update (~/.local/bin/update-check, run by Omarchy's post-update and post-boot hooks): one line
-# while its last report has something to look at, so a missed notification is not a missed problem. Instant (reads
-# the saved report). Cheatsheet: "After an Omarchy Update".
+{{- if or (eq .chezmoi.os "darwin") (eq (dig "osRelease" "id" "" .chezmoi) "omarchy") }}
+# 9d. After an OS update (~/.local/bin/update-check): one line while its last report has something to look at, so a
+# missed notification is not a missed problem. Instant (reads the saved report). Omarchy's post-update and post-boot
+# hooks run the check; a Mac has no such hook, so its shells start it in the background, where it returns at once
+# unless the macOS version or build changed since the last report. Cheatsheet: "After an OS Update".
 if [[ -o interactive ]] && (( $+commands[update-check] )); then
     update-check --notice
+{{- if eq .chezmoi.os "darwin" }}
+    update-check --if-changed < /dev/null > /dev/null 2>&1 &!
+{{- end }}
 fi
 {{- end }}
 

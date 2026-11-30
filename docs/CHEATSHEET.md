@@ -530,8 +530,8 @@ links, Claude Code, ai-tooling, `gh` login, remote access, power; it asks). Ever
 safe to run again. Then yours: sign-ins, Tailscale, Hammerspoon's permission, iTerm2's Claude Code integration, Screen
 Sharing control, a log out (`docs/NEW_MACHINE.md`, section A).
 
-### After an Omarchy Update
-`omarchy update` runs `update-check` at its end (Omarchy's post-update hook, managed by chezmoi on Omarchy), and again after the next restart (post-boot hook, only when Omarchy's version or packages changed). It reports in one place what the update changed that this setup cares about; until that report is clear, every new terminal says `update-check: N thing(s) to look at ...`, so a missed notification is not a missed problem.
+### After an OS Update
+On Omarchy, `omarchy update` runs `update-check` at its end (Omarchy's post-update hook, managed by chezmoi on Omarchy), and again after the next restart (post-boot hook, only when Omarchy's version or packages changed). On a Mac, which has no update hook, every new terminal starts `update-check --if-changed` in the background, and it runs only when the macOS version or build changed since its last report; there it checks files changed outside chezmoi, git helpers and links, and privacy permissions (`mac-permissions`). It reports in one place what the update changed that this setup cares about; until that report is clear, every new terminal says `update-check: N thing(s) to look at ...`, so a missed notification is not a missed problem.
 
 | `update-check` reports | Means | Usual fix |
 | :--- | :--- | :--- |
@@ -539,7 +539,8 @@ Sharing control, a log out (`docs/NEW_MACHINE.md`, section A).
 | `... runs more than one action` | a key of ours is also bound by something else, and Hyprland runs both | re-run the guide's `apply.sh`: its keys replace whatever else has the chord |
 | `new since the last report: ... replaces Omarchy's default` | an Omarchy update bound one of our keys; ours wins (INFO from then on) | keep ours, or give the key back (the guide's README) |
 | `Omarchy replaced ~/.config/...` | an Omarchy migration reset a config (old copy kept as `NAME.bak.<epoch>`) | chezmoi-managed: `chezmoi apply`; a guide's block: `setup-guides apply`; else compare the two |
-| `changed outside chezmoi` | a file chezmoi manages was rewritten (by Omarchy or the app) | `chezmoi diff FILE`, then `chezmoi apply FILE` |
+| `changed outside chezmoi` | a file chezmoi manages was rewritten (by the OS, the app or you) | the line names both ways: keep yours (`chezmoi re-add`, `chezmoi merge` for a template, or edit the `modify_` script) or ours (`chezmoi apply FILE`) |
+| `privacy permission: ...` (Mac) | macOS has a permission this setup needs denied or not asked yet (an update can reset them) | at the Mac: `mac-permissions --open` |
 | `Omarchy's stock ... changed` | a file the shared tmux, Herdr or shell configs were merged from changed | merge it into the chezmoi source, refresh `docs/omarchy-stock/` |
 | `git ... runs ..., which is gone` / `broken link` | a helper or link points at a program that moved (a mise tool that became a package) | point it at the program on `PATH` |
 | failed service, `.pacnew` | as it says | `systemctl status`, `sudo pacdiff` |
