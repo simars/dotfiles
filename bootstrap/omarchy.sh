@@ -28,6 +28,7 @@ REPO_HTTPS="https://github.com/simars/dotfiles.git"
 REPO_SSH="git@github.com:simars/dotfiles.git"
 CFG_SSH="git@github.com:simars/.cfg.git"
 BIN="$HOME/.local/bin"
+OS_RELEASE="${OS_RELEASE:-/etc/os-release}" # tests point it at a scratch file
 
 with_remote_unlock=0
 for arg in "$@"; do
@@ -51,9 +52,9 @@ die() { printf '\nbootstrap: %s\n' "$*" >&2; exit 1; }
 run() { printf '    $ %s\n' "$*"; "$@"; } # print the command, then run it
 
 # 0. Where we are
-grep -qx 'ID=omarchy' /etc/os-release 2> /dev/null || die "this is not Omarchy (/etc/os-release has no ID=omarchy)."
+grep -qx 'ID=omarchy' "$OS_RELEASE" 2> /dev/null || die "this is not Omarchy ($OS_RELEASE has no ID=omarchy)."
 [[ $EUID -ne 0 ]] || die "run it as yourself, not root."
-[[ -t 0 && -t 1 ]] || die "run it in a terminal: it asks for your sudo password, chezmoi's questions and logins."
+[[ -t 0 && -t 1 ]] || [[ -n "${BOOTSTRAP_ASSUME_TTY:-}" ]] || die "run it in a terminal: it asks for your sudo password, chezmoi's questions and logins."
 command -v omarchy > /dev/null || die "the omarchy command is missing; finish Omarchy's own installation first."
 
 # 1. chezmoi and git
@@ -71,6 +72,8 @@ fi
 # 3. SSH key, copied by hand
 step "3/6 SSH key"
 if [[ ! -f "$HOME/.ssh/id_rsa" ]]; then
+    # A fresh install may have no ~/.ssh, and scp into a missing folder fails.
+    run install -m 700 -d "$HOME/.ssh"
     cat >&2 << 'EOF'
 No ~/.ssh/id_rsa yet. Copy your key here by hand, then run this command again:
   - from another of your machines, if this one already accepts SSH logins:

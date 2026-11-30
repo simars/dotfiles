@@ -1453,6 +1453,54 @@ bm_reset
 check "bootstrap/macos.sh without a terminal lists the steps and changes nothing" "no-log|exit=0|1" \
     "$(macboot < /dev/null > "$bm/out"; [[ -e "$bm/log" ]] && echo logged || echo no-log)|$(tail -1 "$bm/out")|$(grep -c 'run it in a terminal' "$bm/out")"
 check "bootstrap refuses to run without a terminal" 1 "$(bash bootstrap/omarchy.sh < /dev/null > /dev/null 2>&1; echo $?)"
+# New Omarchy machine: bootstrap/omarchy.sh, run with stand-ins (omarchy, chezmoi, ssh, git, ssh-key-remember,
+# setup-guides, the remote-unlock guide) in a scratch HOME; OS_RELEASE is a scratch /etc/os-release and
+# BOOTSTRAP_ASSUME_TTY stands in for a terminal.
+ob="$work/ob"
+ob_reset() { # ob_reset [nokey]: an Omarchy machine, with ~/.ssh and the key unless nokey
+    rm -rf "$ob"; mkdir -p "$ob/bin" "$ob/home/.local/bin" "$ob/home/guides/omarchy/remote-disk-unlock"
+    [[ "${1:-}" == nokey ]] || { mkdir -p "$ob/home/.ssh"; touch "$ob/home/.ssh/id_rsa"; }
+    printf 'NAME="Omarchy"\nID=omarchy\n' > "$ob/os-release"
+    printf '#!/bin/sh\necho "omarchy $*" >> "$OB/log"\n' > "$ob/bin/omarchy"
+    printf '#!/bin/sh\necho "chezmoi $*" >> "$OB/log"\nmkdir -p "$HOME/.local/share/chezmoi/.git"\n' > "$ob/bin/chezmoi"
+    printf '#!/bin/sh\n[ -n "${GH_REJECT:-}" ] && { echo "git@github.com: Permission denied (publickey)."; exit 255; }\necho "Hi! You'"'"'ve successfully authenticated, but GitHub does not provide shell access."\n' > "$ob/bin/ssh"
+    cat > "$ob/bin/git" << 'EOF_GIT'
+#!/bin/bash
+case " $* " in
+  *" show HEAD:guides/install.sh "*) echo 'echo "installer ran" >> "$OB/log"' ;;
+  *" clone --bare "*) echo "git $*" >> "$OB/log"; mkdir -p "$HOME/.cfg" ;;
+  *) echo "git $*" >> "$OB/log" ;;
+esac
+EOF_GIT
+    printf '#!/bin/sh\necho "ssh-key-remember" >> "$OB/log"\n' > "$ob/home/.local/bin/ssh-key-remember"
+    printf '#!/bin/sh\necho "setup-guides $*" >> "$OB/log"\n' > "$ob/home/.local/bin/setup-guides"
+    printf '#!/bin/sh\necho "remote-unlock apply" >> "$OB/log"\n' > "$ob/home/guides/omarchy/remote-disk-unlock/apply.sh"
+    chmod +x "$ob/bin/"* "$ob/home/.local/bin/"* "$ob/home/guides/omarchy/remote-disk-unlock/apply.sh"
+}
+# shellcheck disable=SC2119,SC2120 # omboot passes its own arguments on; most calls have none
+omboot() { OB="$ob" HOME="$ob/home" OS_RELEASE="$ob/os-release" BOOTSTRAP_ASSUME_TTY=1 PATH="$ob/bin:/usr/bin:/bin" bash bootstrap/omarchy.sh "$@" 2>&1; echo "exit=$?"; }
+ob_log() { cut -d' ' -f1-2 "$ob/log" | sed -E 's/^(chezmoi (init|apply|update)|ssh-key-remember|installer ran|remote-unlock apply|setup-guides).*/\1/; s/^git (-C|clone).*/git \1/' | paste -sd'|' -; }
+ob_reset
+check "bootstrap/omarchy.sh off Omarchy stops, nothing run" "1|exit=1|no-log" \
+    "$(printf 'ID=arch\n' > "$ob/os-release"; omboot > "$ob/out"; grep -c 'this is not Omarchy' "$ob/out")|$(tail -1 "$ob/out")|$([[ -e "$ob/log" ]] && echo logged || echo no-log)"
+ob_reset nokey
+omboot > "$ob/out"
+check "bootstrap/omarchy.sh without the SSH key: chezmoi first, then stops naming the copy command" \
+    "omarchy pkg|chezmoi init|1|exit=1" "$(ob_log)|$(grep -c 'install -m 600 <copy>/id_rsa' "$ob/out")|$(tail -1 "$ob/out")"
+check "bootstrap/omarchy.sh without the SSH key: ~/.ssh is there for the scp hint, mode 700" "700" \
+    "$(stat -c %a "$ob/home/.ssh" 2> /dev/null || stat -f %Lp "$ob/home/.ssh" 2> /dev/null || echo missing)"
+ob_reset
+check "bootstrap/omarchy.sh when GitHub refuses the key: stops, and the dotfiles remote stays https" "0|exit=1" \
+    "$(GH_REJECT=1 omboot > "$ob/out"; grep -c 'remote set-url' "$ob/log")|$(tail -1 "$ob/out")"
+ob_reset
+omboot > "$ob/out"
+check "bootstrap/omarchy.sh: packages, chezmoi, passphrase, SSH remote, .cfg clone, installer, apply, guides, in that order" \
+    "omarchy pkg|chezmoi init|ssh-key-remember|git -C|git clone|installer ran|chezmoi apply|setup-guides|exit=0|1" \
+    "$(ob_log)|$(tail -1 "$ob/out")|$(grep -c 'Remote disk unlock: skipped' "$ob/out")"
+rm -f "$ob/log"
+check "bootstrap/omarchy.sh run again: chezmoi update, no second clone; --with-remote-unlock runs that guide" \
+    "omarchy pkg|chezmoi update|ssh-key-remember|git -C|installer ran|remote-unlock apply|chezmoi apply|setup-guides|exit=0" \
+    "$(omboot --with-remote-unlock > "$ob/out"; ob_log)|$(tail -1 "$ob/out")"
 check "omarchy setup runs the Tailscale and 1Password installers" 2 "$(grep -cE '^        omarchy install service (tailscale|1password) ' "$work/omarchy.setup")"
 check "omarchy packages include the declared apps" 6 "$(render omarchy run_onchange_before_00_install_packages.sh.tmpl | grep -oE '"(chezmoi|claude-desktop|cursor-bin|google-chrome|slack-desktop|visual-studio-code-bin)"' | sort -u | wc -l | tr -d ' ')"
 
