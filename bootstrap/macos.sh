@@ -57,8 +57,9 @@ else
     echo '    $ /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" || die "Homebrew's installer failed; fix what it reports, then run this again."
 fi
-eval "$("$BREW_PREFIX/bin/brew" shellenv)"
+# Homebrew before ~/.local/bin: on a Mac the old bootstrap set up, its chezmoi copy there must not win.
 export PATH="$HOME/.local/bin:$PATH"
+eval "$("$BREW_PREFIX/bin/brew" shellenv)"
 # Homebrew's chezmoi, not get.chezmoi.io's copy in ~/.local/bin, which nothing ever updates.
 if [[ -x "$BREW_PREFIX/bin/chezmoi" ]]; then
     echo "    chezmoi: done"

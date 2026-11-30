@@ -1450,6 +1450,10 @@ check "bootstrap/macos.sh without Homebrew's chezmoi: brew install chezmoi first
     "brew install chezmoi|chezmoi init --apply https://github.com/simars/dotfiles.git|1|exit=0" \
     "$(sed -n 1,2p "$bm/log" | paste -sd'|' -)|$(grep -c '^    \$ brew install chezmoi$' "$bm/out")|$(tail -1 "$bm/out")"
 bm_reset
+printf '#!/bin/sh\necho "old chezmoi $*" >> "$BM/log"\n' > "$bm/home/.local/bin/chezmoi"; chmod +x "$bm/home/.local/bin/chezmoi"
+check "bootstrap/macos.sh on a Mac with the old bootstrap's ~/.local/bin/chezmoi: runs Homebrew's" "0" \
+    "$(BOOTSTRAP_ASSUME_TTY=1 macboot > /dev/null; grep -c '^old chezmoi' "$bm/log")"
+bm_reset
 check "bootstrap/macos.sh without a terminal lists the steps and changes nothing" "no-log|exit=0|1" \
     "$(macboot < /dev/null > "$bm/out"; [[ -e "$bm/log" ]] && echo logged || echo no-log)|$(tail -1 "$bm/out")|$(grep -c 'run it in a terminal' "$bm/out")"
 check "bootstrap refuses to run without a terminal" 1 "$(bash bootstrap/omarchy.sh < /dev/null > /dev/null 2>&1; echo $?)"
@@ -1481,6 +1485,8 @@ EOF_GIT
 omboot() { OB="$ob" HOME="$ob/home" OS_RELEASE="$ob/os-release" BOOTSTRAP_ASSUME_TTY=1 PATH="$ob/bin:/usr/bin:/bin" bash bootstrap/omarchy.sh "$@" 2>&1; echo "exit=$?"; }
 ob_log() { cut -d' ' -f1-2 "$ob/log" | sed -E 's/^(chezmoi (init|apply|update)|ssh-key-remember|installer ran|remote-unlock apply|setup-guides).*/\1/; s/^git (-C|clone).*/git \1/' | paste -sd'|' -; }
 ob_reset
+check "bootstrap/omarchy.sh on Omarchy without a terminal stops at that check, nothing run" "1|exit=1|no-log" \
+    "$(OB="$ob" HOME="$ob/home" OS_RELEASE="$ob/os-release" PATH="$ob/bin:/usr/bin:/bin" bash bootstrap/omarchy.sh < /dev/null > "$ob/out" 2>&1; echo "exit=$?" >> "$ob/out"; grep -c 'run it in a terminal' "$ob/out")|$(tail -1 "$ob/out")|$([[ -e "$ob/log" ]] && echo logged || echo no-log)"
 check "bootstrap/omarchy.sh off Omarchy stops, nothing run" "1|exit=1|no-log" \
     "$(printf 'ID=arch\n' > "$ob/os-release"; omboot > "$ob/out"; grep -c 'this is not Omarchy' "$ob/out")|$(tail -1 "$ob/out")|$([[ -e "$ob/log" ]] && echo logged || echo no-log)"
 ob_reset nokey
@@ -3151,7 +3157,8 @@ EOF_UC
         rm -f "$uc/src/run_after_95_omarchy_stock_drift.sh.tmpl" "$uc/etc/"* "$uc/home/.local/bin/"* "$uc/home/.config/hypr/"*.bak.*
         uc_binds ""
     }
-    uc_run() { UC="$uc" HOME="$uc/home" PATH="$uc/bin:$PATH" XDG_STATE_HOME="$uc/state" XDG_CONFIG_HOME="$uc/home/.config" \
+    # UPDATE_CHECK_OS: Omarchy unless a test says otherwise (uc_mac), whatever OS runs the tests (the macOS CI runners).
+    uc_run() { UPDATE_CHECK_OS="${UPDATE_CHECK_OS:-linux-gnu}" UC="$uc" HOME="$uc/home" PATH="$uc/bin:$PATH" XDG_STATE_HOME="$uc/state" XDG_CONFIG_HOME="$uc/home/.config" \
         OMARCHY_PATH="$uc/omarchy" UPDATE_CHECK_BINDINGS="$uc/home/.config/hypr/bindings.lua" UPDATE_CHECK_ETC="$uc/etc" \
         UPDATE_CHECK_PACMAN_LOG="$uc/pacman.log" GIT_CONFIG_GLOBAL="$uc/gitconfig" GIT_CONFIG_NOSYSTEM=1 HYPRLAND_INSTANCE_SIGNATURE="${UC_HYPR-test}" \
         bash dot_local/bin/executable_update-check "$@" 2>&1; }
@@ -3268,6 +3275,13 @@ EOF_UC
     rm -f "$uc/state/update-check/report"; echo $(( $(date +%s) - 3600 )) > "$uc/state/update-check/stamp"
     check "update-check --if-changed: not again within the day" "no" \
         "$(uc_mac --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)"
+    # Many terminals opened at once (a restored window) start one run, not one each; a lock left by a killed run expires.
+    rm -f "$uc/state/update-check/report" "$uc/state/update-check/stamp"; mkdir "$uc/state/update-check/lock"
+    check "update-check --if-changed: nothing while another run holds the lock" "no" \
+        "$(uc_mac --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)"
+    touch -t 202001010000 "$uc/state/update-check/lock"
+    check "update-check --if-changed: a lock older than 10 minutes is taken over, and released after the run" "yes|no" \
+        "$(uc_mac --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)|$([[ -e "$uc/state/update-check/lock" ]] && echo yes || echo no)"
 fi
 
 echo "$pass passed, $fail failed"

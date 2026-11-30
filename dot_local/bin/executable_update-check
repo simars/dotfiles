@@ -65,6 +65,12 @@ if [[ $mode == if-changed ]]; then
     now="$(seen)" last="$(cat "$STATE/stamp" 2> /dev/null)"
     [[ "$last" =~ ^[0-9]+$ ]] || last=0
     [[ "$(cat "$STATE/seen" 2> /dev/null)" == "$now" ]] && (( $(date +%s) - last < 86400 )) && exit 0
+    # One run at a time: terminals opened together (a restored window) would each start one. A lock left by a run
+    # that was killed expires after 10 minutes.
+    mkdir -p "$STATE"
+    find "$STATE" -maxdepth 1 -name lock -mmin +10 -exec rmdir {} \; 2> /dev/null
+    mkdir "$STATE/lock" 2> /dev/null || exit 0
+    trap 'rmdir "$STATE/lock" 2> /dev/null' EXIT
     mode=hook
 fi
 
