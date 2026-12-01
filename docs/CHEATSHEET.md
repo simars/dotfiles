@@ -189,7 +189,7 @@ One tmux and Herdr config on every machine; the prefix is `Ctrl-b` or `Ctrl-Spac
 | `Ctrl-b c`, `Ctrl-b ,`, `Ctrl-b &` | New / rename / kill window (tmux) or tab (Herdr) | all |
 | `Alt-1–9`, `Ctrl-b 1–9`, `Ctrl-b n`, `Ctrl-b p` | Go to window/tab N, next, previous | all |
 | `Ctrl-b R`, `Ctrl-b C`, `Ctrl-b K`, `Ctrl-b P`, `Ctrl-b N` | tmux sessions: rename / new / kill / previous / next | all |
-| `Ctrl-b Shift-r`, `Ctrl-b $`, `Ctrl-b Shift-c`, `Ctrl-b Shift-k`, `Ctrl-b Shift-p`, `Ctrl-b Shift-n` | Herdr workspaces: rename / new / close / previous / next | all |
+| `Ctrl-b Shift-r`, `Ctrl-b $`, `Ctrl-b Shift-c`, `Ctrl-b Shift-k`, `Ctrl-b Shift-p`, `Ctrl-b Shift-n` | Herdr workspaces: rename (`Shift-r` or `$`) / new / close / previous / next | all |
 | `Ctrl-b s`, `Ctrl-b w` | Choose a session / window (tmux); workspace picker (Herdr) | all |
 | `Ctrl-b (`, `Ctrl-b )` | Previous / next session (tmux) or workspace (Herdr) | all |
 | `Ctrl-b f` | Find window (tmux); goto picker (Herdr) | all |
@@ -494,7 +494,7 @@ Reaching the machines over SSH and Tailscale, telling them apart, and bringing t
 
 ## Runtimes (mise)
 
-`mise` manages the runtimes (Node, Python, Go, Ruby); projects pin their own versions. More: [Runtimes](reference/runtimes.md)
+`mise` manages the runtimes (Node, Python, Go, Ruby); projects pin their own versions. More: [Runtimes (mise)](reference/runtimes.md)
 
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
@@ -511,8 +511,8 @@ Reaching the machines over SSH and Tailscale, telling them apart, and bringing t
 | `mise up --bump` | Update the tools, Go tools too | all |
 | `mise ls-remote python 3.11 \| tail -1` | Latest patch of a minor (a pin with no signed build) | all |
 | `MISE_RUBY_COMPILE=true mise install ruby@<version>` | Compile a Ruby that has no prebuilt build | mac |
-| `mise-audit` | Project pins mise has not installed | mac · linux |
-| `mise-audit --install` | Install the missing project pins | mac · linux |
+| `mise-audit` | Project pins mise has not installed (not on Omarchy) | mac · linux |
+| `mise-audit --install` | Install the missing project pins (not on Omarchy) | mac · linux |
 | `chezmoi execute-template '{{ .omarchy_mise_project_settings }}'` | Which mise option is live on Omarchy (`true` is B) | omarchy |
 | `mise settings get idiomatic_version_file_enable_tools` | Which version files mise follows | all |
 | `mise settings add idiomatic_version_file_enable_tools python` | Follow `.python-version` again (after `dev-env ruby`) | omarchy |

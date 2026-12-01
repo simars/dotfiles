@@ -25,12 +25,12 @@ This repository contains multi-machine, cross-platform workstation dotfiles mana
    - `## <Group>`, then an intro line ending `More: [<title>](reference/<topic>.md)`.
    - A table whose header is exactly `| Keys / Command | Does | Where |`, three cells per row.
    - **Keys** are spelled in full in their own cell: never a bare suffix like `+X`, never relying on a header. When keys differ per machine, one row per machine.
-   - **Does** names both platforms' words and the obvious search words, at most 100 characters (`cheat` searches keys, does, where and group, not intros).
+   - **Does** names both platforms' words and the obvious search words; `--check` warns over 80 characters and fails over 100 (`cheat` searches keys, does, where and group, not intros).
    - **Where** uses `mac`, `omarchy`, `linux`, `all`, joined by ` · `. No `<br>`.
 3. **Explanations go to the group's reference page**, `docs/reference/<topic>.md`, never into the table. Keep section titles there as headings: a `cheatsheet` pointer (the command followed by a quoted title) must name a group or a reference heading.
 4. **Internal helpers** that need no entry go in `docs/cheatsheet-coverage-ignore.txt` as `name  # reason`.
 5. **Atomic Commits:** Never submit code changes (e.g., in `dot_aliases`, `.chezmoidata/packages.toml`, `dot_zshrc.tmpl`, `dot_local/bin/*`, `dot_hammerspoon/*`) without the corresponding entry in `docs/CHEATSHEET.md`.
-6. **Verification Before Completion:** run all three before committing (`tests/cheat.sh` runs them too). From the source, point `cheat` at it, since `~/.local/bin/cheat` reads `~/.local/share/chezmoi` by default:
+6. **Verification Before Completion:** before committing, run the three checks (`tests/cheat.sh` runs them too), then look up your new entry. From the source, point `cheat` at it, since `~/.local/bin/cheat` reads `~/.local/share/chezmoi` by default:
    ```bash
    CHEAT_REPO=$PWD dot_local/bin/executable_cheat --check
    CHEAT_REPO=$PWD dot_local/bin/executable_cheat --check-coverage

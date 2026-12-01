@@ -23,7 +23,7 @@ Whenever modifying any of the triggered files above, the agent **MUST** adhere t
 1. **Update [`docs/CHEATSHEET.md`](../../docs/CHEATSHEET.md)** with one line per entry:
    - Under `## <Group>`: an intro line ending `More: [<title>](reference/<topic>.md)`, then a table headed exactly `| Keys / Command | Does | Where |`.
    - Keys spelled in full in their own cell (never a bare suffix like `+X`, never relying on a header); one row per machine when keys differ.
-   - `Does` names both platforms' words and the obvious search words, at most 100 characters. `cheat` searches keys, does, where and group, not intros.
+   - `Does` names both platforms' words and the obvious search words; `--check` warns over 80 characters and fails over 100. `cheat` searches keys, does, where and group, not intros.
    - `Where` words: `mac`, `omarchy`, `linux`, `all`, joined by ` · `.
 
 2. **Put explanations in the group's reference page**, [`docs/reference/`](../../docs/reference/), not in the table. Keep section titles as headings: a `cheatsheet` pointer (the command followed by a quoted title) must name a group or a reference heading. Internal helpers needing no entry go in `docs/cheatsheet-coverage-ignore.txt` as `name  # reason`.

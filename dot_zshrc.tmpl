@@ -255,7 +255,7 @@ for env_file in "${env_files[@]}"; do
 done
 {{- if eq .chezmoi.os "darwin" }}
 
-# 9. macOS Userland: GNU or Apple command-line tools (`userland` shows the mode; cheatsheet §1)
+# 9. macOS Userland: GNU or Apple command-line tools (`userland` shows the mode; cheatsheet "GNU Tools on macOS")
 #   gnu (default): aliases make ls, sed, grep, find, tar, awk, make and the rest of coreutils the GNU versions in this
 #       interactive shell only. Scripts and other child processes keep Apple's tools, because macOS scripts that use
 #       BSD flags (sed -i '', stat -f, date -v, base64 -D, mktemp -t, dd bs=1m) break under the GNU ones.

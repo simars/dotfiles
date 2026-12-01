@@ -76,7 +76,7 @@ A Mac terminal sends `Alt` keys (`Esc` plus the key) only when Option is set to 
 
 ## iTerm2 Shell Integration and Claude Code (macOS)
 
-`~/.zshrc` loads iTerm2's shell integration from the app itself, only in iTerm2 (inside tmux there too; not in Wave, Warp or SSH sessions):
+`~/.zshrc` loads iTerm2's shell integration from the app itself, only in iTerm2 (inside tmux there too; not in Wave, Warp or SSH sessions).
 
 The keys and utilities are in the cheatsheet's [Terminal Apps](../CHEATSHEET.md#terminal-apps) group. iTerm2's utilities (`imgcat f.png`, `it2dl f`, `it2ul`, `it2copy`, `cc-status`) are on `PATH` in iTerm2 only. Edit > Marks and Annotations > Alert on next mark notifies when the running command ends.
 
