@@ -456,11 +456,12 @@ tty_check "cheat on a terminal without fzf: the group list" "1|1|rc=0" \
 # The stub saves its arguments and its input, then picks the Caps+X row.
 printf '#!/bin/sh\nprintf "%%s\\n" "$@" > "%s/fzf-args"\ncat > "%s/fzf-input"\nprintf "Captures\\tCaps+X\\tText from the screen (OCR)\\tmac\\n"\n' \
     "$work" "$work" > "$fzf_stub/fzf"
-pipeline="+ env LC_ALL=C awk -f $awk_used -v mode=tsv $sheet | fzf --height=80% --layout=reverse --delimiter='\\t' --with-nth=2,3,4,1 --ignore-case --preview='CHEAT_NESTED=1 $self -g {1}' --preview-window=down,60% --bind='ctrl-o:execute($self -r {1})'"
+pipeline="+ env LC_ALL=C awk -f $awk_used -v mode=pick -v color=0 $sheet | fzf --height=80% --layout=reverse --delimiter='\\t' --with-nth=2 --ansi --ignore-case --preview='CHEAT_NESTED=1 $self -g {1}' --preview-window=down,60% --bind='ctrl-o:execute($self -r {1})'"
 fzf_args="--height=80%
 --layout=reverse
 --delimiter=\\t
---with-nth=2,3,4,1
+--with-nth=2
+--ansi
 --ignore-case
 --preview=CHEAT_NESTED=1 $self -g {1}
 --preview-window=down,60%
@@ -468,7 +469,7 @@ fzf_args="--height=80%
 tty_cheat PATH="$fzf_stub:$PATH" NO_COLOR=1 --
 tty_check "picker: the pipeline is printed as one line" 1 "$(tty_has "$pipeline")"
 tty_check "picker: fzf gets the printed arguments" "$fzf_args" "$(cat "$work/fzf-args" 2> /dev/null)"
-tty_check "picker: fzf reads every entry as tsv" "$(LC_ALL=C awk -f "$cheat_awk" -v mode=tsv "$sheet")" \
+tty_check "picker: fzf reads every entry as a pick line" "$(LC_ALL=C awk -f "$cheat_awk" -v mode=pick -v color=0 "$sheet")" \
     "$(cat "$work/fzf-input" 2> /dev/null)"
 tty_check "picker: Enter shows the chosen group" "1|1|rc=0" \
     "$(tty_has 'Captures')|$(tty_has 'Screenshots and OCR. More: cheat -r Captures')|$(tail -1 "$work/tty")"
@@ -478,6 +479,22 @@ tty_check "picker: Esc prints nothing more and exits 1" "rc=1|0" "$(tail -1 "$wo
 printf '#!/bin/sh\ncat > /dev/null\necho "fzf: bad option" >&2\nexit 2\n' > "$fzf_stub/fzf"
 tty_cheat PATH="$fzf_stub:$PATH" NO_COLOR=1 --
 tty_check "picker: a failing fzf is an error" "rc=2|1" "$(tail -1 "$work/tty")|$(tty_has 'cheat: fzf failed (status 2)')"
+
+# The picker's lines: the group, a tab, then the row as search shows it (KEYS  DOES  WHERE  GROUP), every row aligned.
+LC_ALL=C awk -f "$cheat_awk" -v mode=pick -v color=0 "$sheet" > "$work/pick"
+check "awk pick: one line per entry" "$(LC_ALL=C awk -f "$cheat_awk" -v mode=tsv "$sheet" | grep -c '')" "$(grep -c '' "$work/pick")"
+check "awk pick: the group, then a tab" "Captures" "$(grep 'Caps+X' "$work/pick" | cut -f1)"
+check "awk pick: the Caps+X row has its Where and Group apart" 1 \
+    "$(grep 'Caps+X' "$work/pick" | cut -f2 | grep -c '^Caps+X  *Text from the screen (OCR) → clipboard  *mac · omarchy  *Captures$')"
+cut -f2 "$work/pick" > "$work/out"
+check "awk pick: Does and Group columns line up across every row" 1 "$(offsets | sort -u | grep -c '')"
+check "awk pick: the row is the search row" "$(cat "$work/out")" \
+    "$(LC_ALL=C awk -f "$cheat_awk" -v mode=search -v q='' -v color=0 "$sheet")"
+check "awk pick: never wrapped" 1 "$(LC_ALL=C awk -f "$cheat_awk" -v mode=pick -v width=40 -v color=0 "$work/long.md" | grep -c '')"
+check "awk pick color=1: the keys coloured, the group field plain" "1|Captures" \
+    "$(LC_ALL=C awk -f "$cheat_awk" -v mode=pick -v color=1 "$sheet" | grep -cF $'Captures\t\033[1;36mCaps+X\033[0m')|$(LC_ALL=C awk -f "$cheat_awk" -v mode=pick -v color=1 "$sheet" | sed -n 2p | cut -f1)"
+tty_cheat PATH="$fzf_stub:$PATH" --
+tty_check "picker on a terminal: coloured rows unless NO_COLOR" 1 "$(grep -c -- '-v mode=pick -v color=1 ' "$work/tty")"
 
 # --- blank words ---
 for args in "''" "' '"; do

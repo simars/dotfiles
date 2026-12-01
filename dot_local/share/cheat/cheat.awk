@@ -4,6 +4,8 @@
 #   LC_ALL=C awk -f cheat.awk -v mode=MODE [-v q=WORDS] [-v g=NAME] [-v color=0|1] [-v width=N] CHEATSHEET.md
 #
 #   tsv     one line per entry: group<TAB>keys<TAB>does<TAB>where
+#   pick    one line per entry for the fzf picker: group<TAB>the row as search shows it (KEYS  DOES  WHERE  GROUP,
+#           aligned, coloured with color=1, never wrapped)
 #   search  the entries holding every word of q (any case) in group, keys, does or where: KEYS  DOES  WHERE  GROUP.
 #           Exit 1, printing nothing, when none do
 #   groups  `Name (N)` per group, in file order
@@ -94,7 +96,8 @@ function wrap(s, w, part,   words, k, i, m, line) {
     return m
 }
 
-# Prints the entries list[1..m] as aligned columns, with the GROUP column when withgroup is 1.
+# Prints the entries list[1..m] as aligned columns, with the GROUP column when withgroup is 1. In pick mode each row
+# follows its group name and a tab, and is never wrapped.
 function show(list, m, withgroup,   i, e, kw, doesw, ww, gw, avail, part, np, j, line) {
     kw = doesw = ww = gw = 0
     for (i = 1; i <= m; i++) {
@@ -104,7 +107,7 @@ function show(list, m, withgroup,   i, e, kw, doesw, ww, gw, avail, part, np, j,
         if (dw(ewhere[e]) > ww) ww = dw(ewhere[e])
         if (dw(gname[egroup[e]]) > gw) gw = dw(gname[egroup[e]])
     }
-    if (width > 0) {
+    if (width > 0 && mode != "pick") {
         avail = width - (kw + 2) - (2 + ww) - (withgroup ? 2 + gw : 0)
         if (avail < 30) avail = 30
         if (avail < doesw) doesw = avail
@@ -115,6 +118,7 @@ function show(list, m, withgroup,   i, e, kw, doesw, ww, gw, avail, part, np, j,
         line = paint(KEY, ekeys[e]) spaces(kw - dw(ekeys[e])) "  " part[1] spaces(doesw - dw(part[1])) "  " paint(DIM, ewhere[e])
         if (withgroup) line = line spaces(ww - dw(ewhere[e])) "  " paint(DIM, gname[egroup[e]])
         sub(/ +$/, "", line)
+        if (mode == "pick") line = gname[egroup[e]] "\t" line
         print line
         for (j = 2; j <= np; j++) print spaces(kw + 2) part[j]
     }
@@ -148,6 +152,11 @@ function resolve(name,   want, i, m, hit, found, pass, at) {
 
 function do_tsv(   e) {
     for (e = 1; e <= nentries; e++) print gname[egroup[e]] "\t" ekeys[e] "\t" edoes[e] "\t" ewhere[e]
+}
+
+function do_pick(   e, list) {
+    for (e = 1; e <= nentries; e++) list[e] = e
+    if (nentries) show(list, nentries, 1)
 }
 
 function do_keys(   e) {
@@ -325,6 +334,7 @@ ngroups && gintro[ngroups] == "" && $0 !~ /^[ \t]*$/ && $0 !~ /^#/ { gintro[ngro
 
 END {
     if (mode == "tsv") do_tsv()
+    else if (mode == "pick") do_pick()
     else if (mode == "keys") do_keys()
     else if (mode == "search") do_search()
     else if (mode == "groups") do_groups()

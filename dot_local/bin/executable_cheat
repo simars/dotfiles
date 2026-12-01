@@ -507,8 +507,9 @@ show_ref() {
     show "$page" md
 }
 
-# pick: the fzf picker over every entry; sets name to the chosen entry's group. The preview pane and Ctrl-O run this
-# script again, by its full path (through bash when it is not executable, as in a checkout).
+# pick: the fzf picker over every entry (awk's pick lines: the group, a tab, the aligned row fzf shows); sets name to
+# the chosen entry's group. The preview pane and Ctrl-O run this script again, by its full path (through bash when it
+# is not executable, as in a checkout).
 pick() {
     local dir self line st choice awk_rc fzf_rc codes nl=$'\n' tab=$'\t'
     local -a fzf_args=()
@@ -519,16 +520,17 @@ pick() {
     self="$(sh_quote "$dir/${0##*/}")"
     if [[ ! -x "$dir/${0##*/}" ]]; then self="$(sh_quote "$BASH") $self"; fi
     # shellcheck disable=SC2054 # the commas are fzf's
-    fzf_args=(--height=80% --layout=reverse '--delimiter=\t' --with-nth=2,3,4,1 --ignore-case
+    fzf_args=(--height=80% --layout=reverse '--delimiter=\t' --with-nth=2 --ansi --ignore-case
         "--preview=CHEAT_NESTED=1 $self -g {1}" --preview-window=down,60% "--bind=ctrl-o:execute($self -r {1})")
     if [[ "${CHEAT_NESTED:-}" != 1 ]]; then
-        line="$(show_words env LC_ALL=C awk -f "$awk_file" -v mode=tsv "$sheet") | $(show_words fzf "${fzf_args[@]}")"
+        line="$(show_words env LC_ALL=C awk -f "$awk_file" -v mode=pick -v color="$color" "$sheet")"
+        line="$line | $(show_words fzf "${fzf_args[@]}")"
         printf '+ %s\n' "$line" >&2
     fi
     # The statuses of both sides follow the choice, on a line of their own.
     choice="$(
         set +e
-        env LC_ALL=C awk -f "$awk_file" -v mode=tsv "$sheet" | fzf "${fzf_args[@]}"
+        env LC_ALL=C awk -f "$awk_file" -v mode=pick -v color="$color" "$sheet" | fzf "${fzf_args[@]}"
         codes=("${PIPESTATUS[@]}")
         printf '\n%s %s\n' "${codes[0]}" "${codes[1]}"
     )"
