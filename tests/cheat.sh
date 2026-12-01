@@ -576,5 +576,17 @@ if command -v zsh > /dev/null 2>&1; then
         "$(zsh -c 'source "$1" > /dev/null 2>&1; whence -w cheat cheatsheet 2>&1' sh "$repo/dot_aliases" | grep -c function)"
 fi
 
+# --- the real repo: the checks CI runs on docs/CHEATSHEET.md ---
+for mode in --check --check-coverage --check-pointers; do
+    rc=0
+    CHEAT_REPO="$repo" "$cheat_script" "$mode" > "$work/out" 2> "$work/err" || rc=$?
+    check "real repo: cheat $mode exits 0" "0" "$rc$( [[ "$rc" -eq 0 ]] || head -n 5 "$work/out" )"
+done
+CHEAT_REPO="$repo" "$cheat_script" ocr > "$work/out" 2> /dev/null || true
+check "real repo: cheat ocr has a Caps+X line" 1 "$(grep -c 'Caps+X' "$work/out" | sed 's/^[1-9][0-9]*$/1/')"
+CHEAT_REPO="$repo" "$cheat_script" workspace > "$work/out" 2> /dev/null || true
+check "real repo: cheat workspace has a mac line and an omarchy line" "1|1" \
+    "$(grep -cE '  mac( |$)' "$work/out" | sed 's/^[1-9][0-9]*$/1/')|$(grep -cE '  omarchy( |$)' "$work/out" | sed 's/^[1-9][0-9]*$/1/')"
+
 echo "$pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

@@ -17,17 +17,26 @@ This repository contains multi-machine, cross-platform workstation dotfiles mana
 
 > [!IMPORTANT]
 > **Cheatsheet Synchronization is Non-Negotiable.**
-> Whenever any package, CLI utility, shell alias, git shortcut, runtime tool, or workflow is **added, modified, or removed**, the agent **MUST** update [`docs/CHEATSHEET.md`](file:///Users/simars/.local/share/chezmoi/docs/CHEATSHEET.md) within the **same commit or task**.
+> Whenever any package, CLI utility, shell alias, git shortcut, runtime tool, keybinding, or workflow is **added, modified, or removed**, the agent **MUST** update [`docs/CHEATSHEET.md`](docs/CHEATSHEET.md) within the **same commit or task**.
 
 ### Rules for Cheatsheet Maintenance:
-1. **Single Source of Truth:** `docs/CHEATSHEET.md` is the canonical reference. `dot_cheatsheet.md.tmpl` renders this file directly to `~/.cheatsheet.md`.
-2. **Atomic Commits:** Never submit code changes (e.g., in `dot_aliases`, `.chezmoidata/packages.toml`, `dot_zshrc.tmpl`) without the corresponding documentation in `docs/CHEATSHEET.md`.
-3. **Verification Before Completion:**
-   - Always execute `cheat` (or `cheatsheet`) in a subshell to verify proper rendering:
-     ```bash
-     zsh -c 'source dot_aliases && cheat | head -n 30'
-     ```
-   - Ensure markdown table columns, code blocks, and descriptions are cleanly formatted and parse properly with `bat`, `less`, and `cat`.
+1. **Single Source of Truth:** `docs/CHEATSHEET.md` is the canonical reference. `dot_cheatsheet.md.tmpl` renders this file directly to `~/.cheatsheet.md`; `cheat` (also `cheatsheet`, `dot_local/bin/executable_cheat`) searches it.
+2. **Entry format** (one line per entry):
+   - `## <Group>`, then an intro line ending `More: [<title>](reference/<topic>.md)`.
+   - A table whose header is exactly `| Keys / Command | Does | Where |`, three cells per row.
+   - **Keys** are spelled in full in their own cell: never a bare suffix like `+X`, never relying on a header. When keys differ per machine, one row per machine.
+   - **Does** names both platforms' words and the obvious search words, at most 100 characters (`cheat` searches keys, does, where and group, not intros).
+   - **Where** uses `mac`, `omarchy`, `linux`, `all`, joined by ` · `. No `<br>`.
+3. **Explanations go to the group's reference page**, `docs/reference/<topic>.md`, never into the table. Keep section titles there as headings: a `cheatsheet` pointer (the command followed by a quoted title) must name a group or a reference heading.
+4. **Internal helpers** that need no entry go in `docs/cheatsheet-coverage-ignore.txt` as `name  # reason`.
+5. **Atomic Commits:** Never submit code changes (e.g., in `dot_aliases`, `.chezmoidata/packages.toml`, `dot_zshrc.tmpl`, `dot_local/bin/*`, `dot_hammerspoon/*`) without the corresponding entry in `docs/CHEATSHEET.md`.
+6. **Verification Before Completion:** run all three before committing (`tests/cheat.sh` runs them too). From the source, point `cheat` at it, since `~/.local/bin/cheat` reads `~/.local/share/chezmoi` by default:
+   ```bash
+   CHEAT_REPO=$PWD dot_local/bin/executable_cheat --check
+   CHEAT_REPO=$PWD dot_local/bin/executable_cheat --check-coverage
+   CHEAT_REPO=$PWD dot_local/bin/executable_cheat --check-pointers
+   CHEAT_REPO=$PWD dot_local/bin/executable_cheat <your new entry's word>
+   ```
 
 ---
 
@@ -129,13 +138,15 @@ When performing tasks in this repository, follow this execution sequence:
    chezmoi diff
    chezmoi apply -v
    ```
-3. **Verify Shell & Subshell Compatibility:**
-   Test aliases and functions in both `zsh` and POSIX shells:
+3. **Verify Cheatsheet and Shell Compatibility:**
+   Lint the cheatsheet and look up what you added (§2):
    ```bash
-   zsh -c 'source dot_aliases && cheat | head -n 20'
+   CHEAT_REPO=$PWD dot_local/bin/executable_cheat --check
+   CHEAT_REPO=$PWD dot_local/bin/executable_cheat ocr
    ```
+   Test aliases in both `zsh` and POSIX shells where you changed `dot_aliases`.
 4. **Update Cheatsheet:**
-   If any command, tool, or alias was touched, update `docs/CHEATSHEET.md`.
+   If any command, tool, or alias was touched, add or change its one-line entry in `docs/CHEATSHEET.md` and its explanation in the group's `docs/reference/` page; run `--check-coverage` and `--check-pointers`.
 5. **Run Security Scanner:**
    Verify no secrets were introduced:
    ```bash

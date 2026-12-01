@@ -204,8 +204,8 @@ DECRYPTED=$(echo "$ENCRYPTED" | age -d -i "$TMP_KEY")
 rm -rf "$TMP_DIR"
 
 # 11. Workstation Cheatsheet & Agentic Maintenance Verification
-zsh -lic 'type cheat && cheat | head -n 20'
-test -f ~/.cheatsheet.md && grep -q "Modern CLI & Observability Tools" ~/.cheatsheet.md && echo "SUCCESS: ~/.cheatsheet.md verified"
+command -v cheat && cheat --check && cheat ocr
+test -f ~/.cheatsheet.md && grep -q "^## Captures" ~/.cheatsheet.md && echo "SUCCESS: ~/.cheatsheet.md verified"
 test -f ~/.local/share/chezmoi/AGENTS.md && test ! -e ~/AGENTS.md && test ! -e ~/CLAUDE.md && echo "SUCCESS: agent instructions are repo-only"
 ```
 
@@ -213,7 +213,7 @@ test -f ~/.local/share/chezmoi/AGENTS.md && test ! -e ~/AGENTS.md && test ! -e ~
 
 | Subsystem / Component | Verification Command | Apple Silicon Mac (`arm64`) | Intel Mac (`x86_64`) | Omarchy Linux | Verification Strategy & Invariants |
 |---|---|---|---|---|---|
-| **Cheatsheet Command** | `type cheat && cheat \| head -n 20` | Function active (`bat` pager) | Function active (`bat` or `less`) | Function active (`bat` or `less`) | Sourced via `~/.aliases`, renders formatted cheatsheet with graceful fallback |
+| **Cheatsheet Command** | `command -v cheat && cheat --check && cheat ocr` | `cheat` on `PATH` (`~/.local/bin`) | `cheat` on `PATH` | `cheat` on `PATH` | A script, not a function; lints and searches `docs/CHEATSHEET.md` in the source, falls back to `~/.cheatsheet.md` |
 | **Cheatsheet File** | `test -f ~/.cheatsheet.md` | Present & up-to-date | Present & up-to-date | Present & up-to-date | Managed via `dot_cheatsheet.md.tmpl`, rendered from single source `docs/CHEATSHEET.md` |
 | **Agentic Invariants** | `test ! -e ~/AGENTS.md && test ! -e ~/CLAUDE.md` | Repo-only | Repo-only | Repo-only | `AGENTS.md` (and its `CLAUDE.md` symlink) stay in `~/.local/share/chezmoi` via `.chezmoiignore`, so agents read them only when working in the repo |
 | **Prompt & Shell** | `starship prompt` | Native `/opt/homebrew` | By hand: `/usr/local` or `~/.local/bin` | Omarchy's own | Fast, deterministic prompt with git status & exit codes |

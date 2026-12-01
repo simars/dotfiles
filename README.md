@@ -19,6 +19,10 @@ Every `chezmoi apply` ends with `==> To do on this machine after this apply:` (o
 
 ## Day-to-Day Cheat Sheet
 
+The full cheat sheet is [`docs/CHEATSHEET.md`](docs/CHEATSHEET.md), one line per entry; search it with `cheat <word>` (`cheat -h` for groups and the picker).
+
+The chezmoi basics:
+
 | Task | Command | Description |
 |---|---|---|
 | **Inspect Pending Changes** | `chezmoi diff` | Show diff between target templates and active `$HOME` |
