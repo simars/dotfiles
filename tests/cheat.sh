@@ -322,6 +322,49 @@ PATH="$stub:$PATH" CHEAT_REPO="$ptr" cheat --check-coverage
 check "--check-coverage: a failing find is an error" "1|1" "$rc|$(err | grep -c '^cheat: find failed')"
 rm -f "$stub/find" "$stub/grep"
 
+# Alias forms in dot_aliases: guarded one-liners, a second name, after ; and then, quoted values; not comments or
+# unalias or the query form.
+ali="$work/ali-repo"
+mkdir -p "$ali"
+cp -R "$fx/." "$ali/"
+cat >> "$ali/dot_aliases" << 'EOT'
+alias g1 > /dev/null 2>&1 || alias g1='cd ..'
+alias g2 > /dev/null 2>&1 && alias g3="eza --level=2 --git"
+alias m1=a m2="b c" m3='d e=f'
+if true; then alias t1=x; fi
+true; alias s1=y
+# alias commented=z
+unalias notme=1
+alias queryonly
+    alias fp="fzf --preview 'bat --style=numbers {}'"
+EOT
+CHEAT_REPO="$ali" cheat --check-coverage
+check "--check-coverage: guarded, chained and multi-name aliases are found, others are not" \
+    "g1 g3 m1 m2 m3 t1 s1 fp" \
+    "$(out | sed -n 's/^not in the cheatsheet: \([^ ]*\) (dot_aliases).*/\1/p' | grep -v -x -e undocumented -e helper | tr '\n' ' ' | sed 's/ $//')"
+check "--check-coverage: no false names" 0 "$(grep -c -e 'commented' -e 'notme' -e 'queryonly' -e '--style' -e 'e=f' "$work/out")"
+
+# Repo mode: .superpowers is scratch; the repo path may be spelled with a slash or relatively.
+sp="$work/sp-repo"
+mkdir -p "$sp"
+cp -R "$fx/." "$sp/"
+printf 'ok\n' > "$sp/src/notes.txt"
+mkdir -p "$sp/.superpowers" "$sp/docs/superpowers"
+printf 'cheatsheet "Broken Scratch"\n' > "$sp/.superpowers/x.md"
+printf 'cheatsheet "Broken Plan"\n' > "$sp/docs/superpowers/p.md"
+CHEAT_REPO="$sp" cheat --check-pointers
+check "--check-pointers (repo default): .superpowers is not scanned" "0|0" "$rc|$(lines)"
+CHEAT_REPO="$sp/" cheat --check-pointers
+check "--check-pointers: CHEAT_REPO with a trailing slash" "0|0" "$rc|$(lines)"
+CHEAT_REPO="$sp/docs/.." cheat --check-pointers
+check "--check-pointers: CHEAT_REPO spelled with .." "0|0" "$rc|$(lines)"
+( cd "$sp" && CHEAT_REPO=. bash "$cheat_script" --check-pointers > "$work/out" 2> "$work/err" ); rc=$?
+check "--check-pointers: relative CHEAT_REPO ." "0|0" "$rc|$(lines)"
+( cd "$sp" && CHEAT_REPO=. bash "$cheat_script" --check-pointers . > "$work/out" 2> "$work/err" ); rc=$?
+check "--check-pointers: relative DIR . still skips docs/superpowers (.superpowers is scanned: named DIR)" "1|1" "$rc|$(lines)"
+( cd "$sp" && CHEAT_REPO=. bash "$cheat_script" --check-pointers "$sp/" > "$work/out" 2> "$work/err" ); rc=$?
+check "--check-pointers: DIR with a trailing slash skips docs/superpowers" "1|0" "$rc|$(grep -c 'Broken Plan' "$work/out")"
+
 # The usage text must not hold a pointer of its own that names nothing.
 cheat -h
 check "cheat -h: no cheatsheet \"Group\" pointer" 0 "$(grep -c 'cheatsheet "Group"' "$work/out")"

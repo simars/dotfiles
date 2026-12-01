@@ -85,6 +85,13 @@ esac
 
 # The source: $CHEATSHEET, else the chezmoi source's copy, else the applied ~/.cheatsheet.md.
 repo="${CHEAT_REPO:-$HOME/.local/share/chezmoi}"
+# One spelling of the repo path (no trailing slash, not relative), so the prune paths below match what find prints.
+if [[ -d "$repo" ]]; then
+    repo="$(cd "$repo" && pwd -P)" || {
+        echo "cheat: cannot enter $repo" >&2
+        exit 1
+    }
+fi
 sheet=""
 if [[ $mode == check ]]; then
     : # --check reads its own file, below
@@ -197,7 +204,7 @@ lower_eq() {
 check_coverage() {
     local nl=$'\n' ign="docs/cheatsheet-coverage-ignore.txt" bin="$repo/dot_local/bin"
     local defs="" doc="" ignored="" seen="" bad=0 f base n src span rest keys lineno text trimmed ign_name ign_reason
-    local found sedprog
+    local found sedprog aliasprog aliases
 
     # Defined: scripts in dot_local/bin and functions and aliases in dot_aliases, as "name<TAB>source".
     if [[ -d "$bin" ]]; then
@@ -218,15 +225,48 @@ check_coverage() {
 $found
 EOF
     fi
-    sedprog='s/^[[:space:]]*alias[[:space:]]+([^=[:space:]]+)=.*/\1/p;t
-s/^[[:space:]]*function[[:space:]]+([A-Za-z0-9_.:-]+).*/\1/p;t
+    # Function names by sed; alias names by awk, which also finds the ones after ||, &&, ; or then, and the second
+    # name of alias a=b c=d.
+    sedprog='s/^[[:space:]]*function[[:space:]]+([A-Za-z0-9_.:-]+).*/\1/p;t
 s/^[[:space:]]*([A-Za-z0-9_.:-]+)[[:space:]]*\(\).*/\1/p'
+    # shellcheck disable=SC2016 # an awk program
+    aliasprog='
+/^[ \t]*#/ { next }
+{
+    line = $0
+    gsub(/\|\||&&|;/, "\001", line)
+    gsub(/(^|[ \t])then[ \t]/, "\001", line)
+    n = split(line, seg, "\001")
+    for (i = 1; i <= n; i++) {
+        s = seg[i]
+        if (s !~ /^[ \t]*alias[ \t]/) continue
+        sub(/^[ \t]*alias[ \t]+/, "", s)
+        while (s != "") {
+            if (!match(s, /^[^ \t=]+=/)) break
+            print substr(s, 1, RLENGTH - 1)
+            s = substr(s, RLENGTH + 1)
+            q = substr(s, 1, 1)
+            if (q == "\"" || q == "\047") {
+                s = substr(s, 2)
+                while (s != "" && substr(s, 1, 1) != q) s = substr(s, (q == "\"" && substr(s, 1, 1) == "\\") ? 3 : 2)
+                s = substr(s, 2)
+            }
+            sub(/^[^ \t]*/, "", s)
+            sub(/^[ \t]+/, "", s)
+        }
+    }
+}'
     for src in dot_aliases dot_aliases.tmpl; do
         [[ -f "$repo/$src" ]] || continue
         found="$(run sed -n -E -e "$sedprog" "$repo/$src")" || {
             echo "cheat: sed failed on $repo/$src" >&2
             return 1
         }
+        aliases="$(run env LC_ALL=C awk "$aliasprog" "$repo/$src")" || {
+            echo "cheat: awk failed on $repo/$src" >&2
+            return 1
+        }
+        found="$aliases$nl$found"
         while IFS= read -r n; do
             [[ -n "$n" ]] || continue
             defs="$defs$n"$'\t'"$src$nl"
@@ -302,9 +342,11 @@ check_pointers() {
     local -a dirs=() list=() prune=()
     if [[ $# -gt 0 ]]; then
         dirs=("$@")
+        # find prints each DIR as given: prune docs/superpowers under that spelling too.
+        for where in "$@"; do prune+=(-o -path "${where%/}/docs/superpowers"); done
     else
         dirs=("$repo")
-        prune=(-o -path "$repo/tests")
+        prune=(-o -path "$repo/tests" -o -path "$repo/.superpowers")
     fi
     for where in "${dirs[@]}"; do
         if [[ ! -d "$where" ]]; then
