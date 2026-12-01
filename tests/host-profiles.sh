@@ -778,6 +778,17 @@ check "cheatsheet names the two agent setting exceptions once" "1 0 0" \
 cheat_rc="$(bash tests/cheat.sh > "$work/cheat.log" 2>&1; echo $?)"
 check "cheat tests (tests/cheat.sh)" "0" "$cheat_rc"
 [[ "$cheat_rc" == 0 ]] || cat "$work/cheat.log"
+# cheat is deployed as a script, its second name as a link beside it, and its parser in ~/.local/share/cheat. A link's
+# mode in the archive means nothing (chezmoi writes 0): only its type is compared.
+for host in darwin omarchy; do
+    deployed="$(chezmoi --destination "$work/dest-$host" --override-data "$(host_data "$host")" archive \
+        --output "$work/cheat-$host.tar" > /dev/null 2>&1 && tar -tvf "$work/cheat-$host.tar" |
+        grep -E ' \.local/(bin/cheat|bin/cheatsheet|share/cheat/cheat\.awk)( |$)' |
+        sed -E -e 's/^([^ ]+) .* (\.local\/.*)$/\1 \2/' -e 's/^l[^ ]* /l /')"
+    check "$host deploys cheat, the cheatsheet link and the parser" "-rw-r--r-- .local/share/cheat/cheat.awk
+-rwxr-xr-x .local/bin/cheat
+l .local/bin/cheatsheet -> cheat" "$(printf '%s\n' "$deployed" | LC_ALL=C sort)"
+done
 
 # SSH agent on Linux: a dead SSH_AUTH_SOCK (a tmux or Herdr server started over SSH, after that login ended) falls back to
 # GNOME keyring's agent; a live socket, and an unset one, are left alone. The Macs use their own agent.

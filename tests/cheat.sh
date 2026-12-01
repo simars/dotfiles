@@ -37,11 +37,16 @@ check() { # check NAME EXPECTED ACTUAL
 # cheat ARGS...: runs the script on the fixture (unless CHEAT_REPO or CHEATSHEET says otherwise), stdout piped.
 # Leaves stdout in $work/out, stderr in $work/err and the exit status in $rc.
 rc=0
+bash_bin="$(command -v bash)" # by its path, so a test may set a PATH without bash
 cheat() {
     rc=0
-    CHEAT_REPO="${CHEAT_REPO:-$fx}" bash "$cheat_script" "$@" > "$work/out" 2> "$work/err" || rc=$?
+    CHEAT_REPO="${CHEAT_REPO:-$fx}" "$bash_bin" "$cheat_script" "$@" > "$work/out" 2> "$work/err" || rc=$?
 }
 out() { cat "$work/out"; }
+groups_list="Captures (3)
+Window Keys (3)
+Window (1)
+Shell (4)"
 err() { cat "$work/err"; }
 lines() { grep -c '' "$work/out"; }
 
@@ -133,11 +138,6 @@ check "cheat -g: groups with counts, in file order" "Captures (3)
 Window Keys (3)
 Window (1)
 Shell (4)" "$(out)"
-cheat
-check "cheat (no args, for now): the group list" "Captures (3)
-Window Keys (3)
-Window (1)
-Shell (4)" "$(out)"
 
 cheat -g capt
 check "cheat -g capt: exit 0" 0 "$rc"
@@ -204,10 +204,6 @@ check "cheat -h: exit 0" 0 "$rc"
 check "cheat -h: the synopsis" 1 "$(grep -cF 'usage: cheat [<words>... | -g [name] | -r <name> | -a | -h]' "$work/out")"
 for opt in '' '<words>...' -g '-g <name>' '-r <name>' -a '--check [file]' --check-coverage '--check-pointers <dir>...' -h; do
     check "cheat -h lists cheat $opt" 1 "$(sed -n 's/^  //p' "$work/out" | awk -v o="cheat${opt:+ }$opt  " 'index($0, o) == 1' | grep -c '')"
-done
-for opt in -r -a; do
-    cheat "$opt" x
-    check "cheat $opt: not implemented yet, exit 2" "2|cheat: $opt not implemented yet" "$rc|$(err)"
 done
 # --- --check ---
 bad="$repo/tests/fixtures/cheat-bad"
@@ -374,6 +370,194 @@ check "cheat -z: usage error, exit 2" "2|0" "$rc|$(out | grep -c '')"
 check "cheat -z: usage on stderr" 1 "$(grep -c '^usage: cheat' "$work/err")"
 cheat -g a b
 check "cheat -g a b: usage error, exit 2" 2 "$rc"
+
+# --- terminal checks ---
+# on_tty (as in tests/host-profiles.sh) runs a command with stdin, stdout and stderr on a pseudo-terminal (script(1))
+# and prints its output with the carriage returns removed. util-linux script takes the command as one string (-c);
+# BSD/macOS script takes it as arguments after the typescript file.
+on_tty() { # on_tty CMD...
+    local words
+    if script --version 2> /dev/null | grep -q util-linux; then
+        words="$(printf ' %q' "$@")"
+        SHELL=/bin/bash script -qec "${words# }" /dev/null < /dev/null | tr -d '\r'
+    else
+        # BSD script writes the EOF character to the pty when stdin ends; the tty echoes it as ^D plus two
+        # backspaces, possibly after the child's first output, so strip every ^D, not only a leading one.
+        script -q /dev/null "$@" < /dev/null | tr -d '\r\b' | sed 's/\^D//g'
+    fi
+}
+tty_ok=no
+probe="$(on_tty sh -c '[ -t 2 ] && echo yes' 2> /dev/null)"
+if [[ "$probe" == "yes" ]]; then
+    tty_ok=yes
+else
+    echo "SKIP terminal checks: the probe printed [$(printf '%s' "$probe" | od -c | head -2 | tr -s ' ' | tr '\n' ';')], not [yes]"
+fi
+# tty_cheat [VAR=VALUE...] -- ARGS...: cheat on the fixture on a terminal (stdout and stderr together in $work/tty),
+# with the exit status as the last line, "rc=N". Does nothing without a terminal: check those results with tty_check.
+tty_cheat() {
+    local -a vars=()
+    while [[ $# -gt 0 && "$1" != -- ]]; do vars+=("$1"); shift; done
+    shift
+    : > "$work/tty"
+    [[ "$tty_ok" == yes ]] || return 0
+    on_tty env CHEAT_REPO="$fx" ${vars[@]+"${vars[@]}"} sh -c '"$@"; echo "rc=$?"' sh "$bash_bin" "$cheat_script" "$@" \
+        > "$work/tty" 2>&1
+}
+tty_check() { # tty_check NAME EXPECTED ACTUAL: a check that is skipped without a terminal
+    [[ "$tty_ok" == yes ]] || return 0
+    check "$@"
+}
+tty_has() { grep -cxF -- "$1" "$work/tty"; } # tty_has LINE: how many times that exact line is in $work/tty
+
+# A PATH with only what cheat needs to read and print: no fzf, glow, bat or less. Stubs go in front of it.
+limited="$work/limited-bin"
+mkdir -p "$limited"
+for t in env awk cat tput sh; do
+    p="$(command -v "$t")" && ln -s "$p" "$limited/$t"
+done
+stubs="$work/pager-stubs"
+mkdir -p "$stubs"
+for t in glow bat less; do
+    printf '#!/bin/sh\necho "%s ran: $*"\n' "$t" > "$stubs/$t"
+    chmod +x "$stubs/$t"
+done
+sheet="$fx/docs/CHEATSHEET.md"
+page="$fx/docs/reference/captures.md"
+self="$cheat_script"
+awk_used="$repo/dot_local/bin/../share/cheat/cheat.awk"
+
+# Colour on a terminal, none with NO_COLOR (no-color.org).
+tty_cheat -- ocr
+tty_check "cheat ocr on a terminal: keys in colour" 1 "$(grep -cF $'\033[1;36mCaps+X' "$work/tty")"
+tty_cheat NO_COLOR=1 -- ocr
+tty_check "NO_COLOR=1 cheat ocr on a terminal: no escape codes" "0|1" \
+    "$(grep -c $'\033' "$work/tty")|$(grep -c '^Caps+X  ' "$work/tty")"
+
+# --- the picker ---
+# Off a terminal, cheat never runs fzf (this one would exit 99): the group list instead.
+fzf_stub="$work/fzf-stub"
+mkdir -p "$fzf_stub"
+printf '#!/bin/sh\necho "fzf ran" >&2\nexit 99\n' > "$fzf_stub/fzf"
+chmod +x "$fzf_stub/fzf"
+PATH="$fzf_stub:$PATH" cheat < /dev/null
+check "cheat off a terminal: the group list, fzf never runs" "0|$groups_list|0" "$rc|$(out)|$(grep -c fzf "$work/err")"
+if [[ "$tty_ok" == yes ]]; then
+    # stdin a terminal, stdout a pipe: still no fzf.
+    on_tty env PATH="$fzf_stub:$PATH" CHEAT_REPO="$fx" sh -c '"$@" | cat; echo "rc=$?"' sh "$bash_bin" "$cheat_script" \
+        > "$work/tty" 2>&1
+fi
+tty_check "cheat on a terminal, piped: the group list, fzf never runs" "1|0" "$(tty_has 'Shell (4)')|$(grep -c fzf "$work/tty")"
+tty_cheat PATH="$limited" NO_COLOR=1 -- # no fzf
+tty_check "cheat on a terminal without fzf: the group list" "1|1|rc=0" \
+    "$(tty_has 'Captures (3)')|$(tty_has 'Shell (4)')|$(tail -1 "$work/tty")"
+
+# On a terminal with fzf: the printed pipeline is the one that runs, and Enter shows the chosen entry's group.
+# The stub saves its arguments and its input, then picks the Caps+X row.
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" > "%s/fzf-args"\ncat > "%s/fzf-input"\nprintf "Captures\\tCaps+X\\tText from the screen (OCR)\\tmac\\n"\n' \
+    "$work" "$work" > "$fzf_stub/fzf"
+pipeline="+ env LC_ALL=C awk -f $awk_used -v mode=tsv $sheet | fzf --height=80% --layout=reverse --delimiter='\\t' --with-nth=2,3,4,1 --ignore-case --preview='CHEAT_NESTED=1 $self -g {1}' --preview-window=down,60% --bind='ctrl-o:execute($self -r {1})'"
+fzf_args="--height=80%
+--layout=reverse
+--delimiter=\\t
+--with-nth=2,3,4,1
+--ignore-case
+--preview=CHEAT_NESTED=1 $self -g {1}
+--preview-window=down,60%
+--bind=ctrl-o:execute($self -r {1})"
+tty_cheat PATH="$fzf_stub:$PATH" NO_COLOR=1 --
+tty_check "picker: the pipeline is printed as one line" 1 "$(tty_has "$pipeline")"
+tty_check "picker: fzf gets the printed arguments" "$fzf_args" "$(cat "$work/fzf-args" 2> /dev/null)"
+tty_check "picker: fzf reads every entry as tsv" "$(LC_ALL=C awk -f "$cheat_awk" -v mode=tsv "$sheet")" \
+    "$(cat "$work/fzf-input" 2> /dev/null)"
+tty_check "picker: Enter shows the chosen group" "1|1|rc=0" \
+    "$(tty_has 'Captures')|$(tty_has 'Screenshots and OCR. More: cheat -r Captures')|$(tail -1 "$work/tty")"
+printf '#!/bin/sh\ncat > /dev/null\nexit 130\n' > "$fzf_stub/fzf"
+tty_cheat PATH="$fzf_stub:$PATH" NO_COLOR=1 --
+tty_check "picker: Esc prints nothing more and exits 1" "rc=1|0" "$(tail -1 "$work/tty")|$(grep -c 'Captures' "$work/tty")"
+printf '#!/bin/sh\ncat > /dev/null\necho "fzf: bad option" >&2\nexit 2\n' > "$fzf_stub/fzf"
+tty_cheat PATH="$fzf_stub:$PATH" NO_COLOR=1 --
+tty_check "picker: a failing fzf is an error" "rc=2|1" "$(tail -1 "$work/tty")|$(tty_has 'cheat: fzf failed (status 2)')"
+
+# --- blank words ---
+for args in "''" "' '"; do
+    eval "cheat $args"
+    check "cheat $args: the group list" "0|$groups_list" "$rc|$(out)"
+done
+cheat -g ''
+check "cheat -g '': usage error, exit 2" "2|0" "$rc|$(lines)"
+
+# --- reference pages: cheat -r ---
+PATH="$limited" cheat -r capt
+check "cheat -r capt: the page, exit 0" "0|$(cat "$page")" "$rc|$(out)"
+check "cheat -r capt: the ref lookup, then cat, are printed" "+ cat $page" "$(err | grep -v '^+ env LC_ALL=C awk ')"
+check "cheat -r capt: the lookup is printed first" 1 "$(sed -n 1p "$work/err" | grep -c '^+ env LC_ALL=C awk .* -v mode=ref -v g=capt ')"
+PATH="$stubs:$limited" cheat -r capt
+check "cheat -r capt piped: no pager or renderer off a terminal" "0|+ cat $page" "$rc|$(err | grep -v '^+ env')"
+tty_cheat PATH="$limited" NO_COLOR=1 -- -r capt
+tty_check "cheat -r capt on a terminal without glow, bat or less: cat" "1|1|rc=0" \
+    "$(tty_has "+ cat $page")|$(tty_has 'Caps+X selects an area and copies its text.')|$(tail -1 "$work/tty")"
+tty_cheat PATH="$stubs:$limited" -- -r capt
+tty_check "cheat -r capt on a terminal: glow -p first" "1|1" "$(tty_has "+ glow -p $page")|$(tty_has "glow ran: -p $page")"
+rm "$stubs/glow"
+tty_cheat PATH="$stubs:$limited" -- -r capt
+tty_check "cheat -r capt on a terminal without glow: bat as Markdown" 1 \
+    "$(tty_has "+ bat --style=plain --paging=auto -l md $page")"
+rm "$stubs/bat"
+tty_cheat PATH="$stubs:$limited" -- -r capt
+tty_check "cheat -r capt on a terminal without glow or bat: less" 1 "$(tty_has "+ less -RF $page")"
+
+nopage="$work/nopage-repo"
+mkdir -p "$nopage"
+cp -R "$fx/." "$nopage/"
+rm "$nopage/docs/reference/windows.md"
+CHEAT_REPO="$nopage" cheat -r window
+check "cheat -r window without the page: its GitHub URL, exit 0" \
+    "0|https://github.com/simars/dotfiles/blob/main/docs/reference/windows.md" "$rc|$(out)"
+check "cheat -r window without the page: says where it looked" 1 \
+    "$(grep -cF "$nopage/docs/reference/windows.md" "$work/err")"
+# A cheatsheet outside a docs folder (~/.cheatsheet.md): the page comes from the repo's docs.
+mkdir -p "$work/elsewhere"
+cp "$sheet" "$work/elsewhere/sheet.md"
+CHEATSHEET="$work/elsewhere/sheet.md" cheat -r capt
+check "cheat -r with a cheatsheet outside docs: the repo's page" "0|+ cat $page" "$rc|$(err | grep -v '^+ env')"
+cheat -r win
+check "cheat -r win: ambiguous, exit 2" "2|1|" "$rc|$(grep -c '^Ambiguous group "win"' "$work/err")|$(out)"
+cheat -r nope
+check "cheat -r nope: exit 1" "1|1" "$rc|$(grep -cx 'No group matches "nope"' "$work/err")"
+for args in "-r" "-r a b" "-r ''" "-a x"; do
+    eval "cheat $args"
+    check "cheat $args: usage error, exit 2" "2|0" "$rc|$(lines)"
+done
+
+# --- the whole file: cheat -a ---
+cheat -a
+check "cheat -a: the whole file, first line first" "0|# Cheatsheet (test fixture)" "$rc|$(sed -n 1p "$work/out")"
+check "cheat -a: all of it" "$(cat "$sheet")" "$(out)"
+check "cheat -a piped: cat is printed" "+ cat $sheet" "$(err)"
+printf '#!/bin/sh\necho "bat ran: $*"\n' > "$stubs/bat"
+chmod +x "$stubs/bat"
+tty_cheat PATH="$stubs:$limited" -- -a
+tty_check "cheat -a on a terminal: bat" 1 "$(tty_has "+ bat --style=plain --paging=auto $sheet")"
+
+# --- installed: the cheatsheet link and the parser beside it ---
+inst="$work/inst"
+mkdir -p "$inst/bin" "$inst/share/cheat"
+cp "$cheat_script" "$inst/bin/cheat"
+chmod +x "$inst/bin/cheat"
+cp "$cheat_awk" "$inst/share/cheat/cheat.awk"
+ln -s cheat "$inst/bin/cheatsheet"
+rc=0
+CHEAT_REPO="$fx" "$inst/bin/cheatsheet" ocr > "$work/out" 2> "$work/err" || rc=$?
+check "cheatsheet (the link) finds its parser" "0|1" "$rc|$(lines)"
+
+# --- the old shell functions are gone ---
+check "bash: cheat is not a function in dot_aliases" 0 \
+    "$(bash -c 'source "$1" > /dev/null 2>&1; type cheat cheatsheet 2>&1' sh "$repo/dot_aliases" | grep -c function)"
+if command -v zsh > /dev/null 2>&1; then
+    check "zsh: cheat is not a function in dot_aliases" 0 \
+        "$(zsh -c 'source "$1" > /dev/null 2>&1; whence -w cheat cheatsheet 2>&1' sh "$repo/dot_aliases" | grep -c function)"
+fi
 
 echo "$pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

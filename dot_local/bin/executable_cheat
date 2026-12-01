@@ -5,8 +5,8 @@
 # Every command is printed (+ ...) on stderr first, so a pipe (cheat ocr | head) carries only the results. Reads the
 # chezmoi source's docs/CHEATSHEET.md (it can be ahead of the last apply), else ~/.cheatsheet.md; only reads files.
 # Environment: CHEATSHEET (the file to read), CHEAT_REPO (default ~/.local/share/chezmoi), CHEAT_AWK (the parser,
-# default ../share/cheat/cheat.awk from here), NO_COLOR, COLUMNS, CHEAT_NESTED=1 (print no commands). Runs under
-# bash 3.2. Exit 0 found, 1 nothing found, 2 usage error or an ambiguous group.
+# default ../share/cheat/cheat.awk from here), NO_COLOR, COLUMNS, CHEAT_NESTED=1 (print no commands; the picker's
+# preview pane sets it). Runs under bash 3.2. Exit 0 found, 1 nothing found, 2 usage error or an ambiguous group.
 set -euo pipefail
 
 # Read before running anything: bash may set COLUMNS itself after a command, even when stdout is a pipe.
@@ -43,6 +43,34 @@ run() {
     "$@"
 }
 
+# sh_quote WORD: WORD as a shell reads it back: as it is when plain, else in single quotes.
+sh_quote() {
+    local rest="$1" out="" q="'"
+    case "$rest" in
+        "") printf "''"; return ;;
+        *[!A-Za-z0-9_./=:,+@%^-]*) ;;
+        *) printf '%s' "$rest"; return ;;
+    esac
+    while [[ "$rest" == *"$q"* ]]; do
+        out="$out${rest%%"$q"*}$q\\$q$q"
+        rest="${rest#*"$q"}"
+    done
+    printf "'%s'" "$out$rest"
+}
+
+# show_words WORD...: the words, each quoted as needed; an --option=value has only its value quoted.
+show_words() {
+    local w sep=""
+    for w in "$@"; do
+        printf '%s' "$sep"
+        sep=" "
+        case "$w" in
+            --*=*) printf '%s=' "${w%%=*}"; sh_quote "${w#*=}" ;;
+            *) sh_quote "$w" ;;
+        esac
+    done
+}
+
 # awk -v reads backslash escapes (\b, \t): double each backslash so words stay plain text.
 awk_value() {
     local rest="$1" out="" bs="\\"
@@ -56,10 +84,11 @@ awk_value() {
 mode=search
 name=""
 case "${1:-}" in
-    "") mode=groups ;; # the picker comes later; for now the group list
+    "") if [[ $# -eq 0 ]]; then mode=picker; fi ;; # cheat '': blank words, the group list (below)
     -h | --help) usage; exit 0 ;;
     -g)
         if [[ $# -gt 2 ]]; then usage >&2; exit 2; fi
+        if [[ $# -eq 2 && -z "${2//[[:space:]]/}" ]]; then usage >&2; exit 2; fi
         if [[ $# -eq 2 ]]; then mode=group; name="$2"; else mode=groups; fi
         ;;
     --check)
@@ -75,13 +104,20 @@ case "${1:-}" in
         mode=pointers
         shift
         ;;
-    -r | -a)
-        echo "cheat: $1 not implemented yet" >&2
-        exit 2
+    -r)
+        if [[ $# -ne 2 || -z "${2//[[:space:]]/}" ]]; then usage >&2; exit 2; fi
+        mode=ref
+        name="$2"
+        ;;
+    -a)
+        if [[ $# -ne 1 ]]; then usage >&2; exit 2; fi
+        mode=all
         ;;
     --) shift ;;
     -*) usage >&2; exit 2 ;;
 esac
+# Blank words (cheat '') would match every entry: the group list instead.
+if [[ $mode == search && ( $# -eq 0 || -z "${*//[[:space:]]/}" ) ]]; then mode=groups; fi
 
 # The source: $CHEATSHEET, else the chezmoi source's copy, else the applied ~/.cheatsheet.md.
 repo="${CHEAT_REPO:-$HOME/.local/share/chezmoi}"
@@ -433,7 +469,109 @@ EOF
     return "$bad"
 }
 
+# show FILE [md]: FILE on a terminal through a renderer or pager (glow for Markdown, then bat, then less), else cat.
+show() {
+    local file="$1" md="${2:-}"
+    if [[ ! -t 1 ]]; then
+        run cat "$file"
+    elif [[ $md == md ]] && command -v glow > /dev/null 2>&1; then
+        run glow -p "$file"
+    elif command -v bat > /dev/null 2>&1; then
+        if [[ $md == md ]]; then
+            run bat --style=plain --paging=auto -l md "$file"
+        else
+            run bat --style=plain --paging=auto "$file"
+        fi
+    elif command -v less > /dev/null 2>&1; then
+        run less -RF "$file"
+    else
+        run cat "$file"
+    fi
+}
+
+# show_ref NAME: the group's reference page, beside the cheatsheet when that is in a docs folder, else in the repo's
+# docs; its GitHub URL when there is no copy here.
+show_ref() {
+    local link dir=. page
+    link="$(run env LC_ALL=C awk -f "$awk_file" -v mode=ref -v g="$(awk_value "$1")" "$sheet")" || return
+    link="${link#./}"
+    case "$sheet" in
+        */*) dir="${sheet%/*}" ;;
+    esac
+    if [[ "${dir##*/}" == docs ]]; then page="$dir/$link"; else page="$repo/docs/$link"; fi
+    if [[ ! -f "$page" ]]; then
+        echo "cheat: no copy of docs/$link here (looked at $page); it is on GitHub:" >&2
+        echo "https://github.com/simars/dotfiles/blob/main/docs/$link"
+        return 0
+    fi
+    show "$page" md
+}
+
+# pick: the fzf picker over every entry; sets name to the chosen entry's group. The preview pane and Ctrl-O run this
+# script again, by its full path (through bash when it is not executable, as in a checkout).
+pick() {
+    local dir self line st choice awk_rc fzf_rc codes nl=$'\n' tab=$'\t'
+    local -a fzf_args=()
+    dir="$(cd "$here" && pwd)" || {
+        echo "cheat: cannot enter $here" >&2
+        return 1
+    }
+    self="$(sh_quote "$dir/${0##*/}")"
+    if [[ ! -x "$dir/${0##*/}" ]]; then self="$(sh_quote "$BASH") $self"; fi
+    # shellcheck disable=SC2054 # the commas are fzf's
+    fzf_args=(--height=80% --layout=reverse '--delimiter=\t' --with-nth=2,3,4,1 --ignore-case
+        "--preview=CHEAT_NESTED=1 $self -g {1}" --preview-window=down,60% "--bind=ctrl-o:execute($self -r {1})")
+    if [[ "${CHEAT_NESTED:-}" != 1 ]]; then
+        line="$(show_words env LC_ALL=C awk -f "$awk_file" -v mode=tsv "$sheet") | $(show_words fzf "${fzf_args[@]}")"
+        printf '+ %s\n' "$line" >&2
+    fi
+    # The statuses of both sides follow the choice, on a line of their own.
+    choice="$(
+        set +e
+        env LC_ALL=C awk -f "$awk_file" -v mode=tsv "$sheet" | fzf "${fzf_args[@]}"
+        codes=("${PIPESTATUS[@]}")
+        printf '\n%s %s\n' "${codes[0]}" "${codes[1]}"
+    )"
+    st="${choice##*"$nl"}"
+    choice="${choice%"$nl"*}"
+    choice="${choice%%"$nl"*}"
+    awk_rc="${st%% *}"
+    fzf_rc="${st#* }"
+    # awk ends with SIGPIPE (141) when fzf is done before the whole sheet is read.
+    if [[ $awk_rc != 0 && $awk_rc != 141 ]]; then
+        echo "cheat: awk failed (status $awk_rc) on $sheet" >&2
+        return 1
+    fi
+    case "$fzf_rc" in
+        0) ;;
+        1 | 130) return 1 ;; # nothing matched, or Esc
+        *)
+            echo "cheat: fzf failed (status $fzf_rc)" >&2
+            return "$fzf_rc"
+            ;;
+    esac
+    name="${choice%%"$tab"*}"
+    if [[ -z "$name" ]]; then
+        echo "cheat: fzf chose nothing" >&2
+        return 1
+    fi
+}
+
+# No arguments: the picker on a terminal with fzf (never waiting on fzf otherwise), else the group list.
+if [[ $mode == picker ]]; then
+    if [[ -t 0 && -t 1 ]] && command -v fzf > /dev/null 2>&1; then
+        rc=0
+        pick || rc=$?
+        if [[ $rc != 0 ]]; then exit "$rc"; fi
+        mode=group
+    else
+        mode=groups
+    fi
+fi
+
 case "$mode" in
+    ref) show_ref "$name" ;;
+    all) show "$sheet" ;;
     coverage) check_coverage ;;
     pointers) check_pointers "$@" ;;
     check)
