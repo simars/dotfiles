@@ -1,8 +1,11 @@
 # Cheatsheet
+
 Every key and command these machines set up, one line each, in groups; each group links to a reference page with the
 explanations.
+
 **How to use:** `cheat <word>` finds entries (`cheat ocr`), `cheat -g <group>` shows a group, `cheat -r <group>` its
 reference page, and `cheat` alone opens a picker over everything.
+
 **Groups:** [Window Keys](#window-keys) · [Captures](#captures) · [Dictation](#dictation) ·
 [Open or Switch to an App](#open-or-switch-to-an-app) · [Copy and Paste](#copy-and-paste) ·
 [Terminal Tabs and Splits](#terminal-tabs-and-splits) · [tmux and Herdr](#tmux-and-herdr) ·
@@ -12,8 +15,11 @@ reference page, and `cheat` alone opens a picker over everything.
 [Machines and SSH](#machines-and-ssh) · [Runtimes (mise)](#runtimes-mise) · [Editors](#editors) ·
 [Setup and Updates](#setup-and-updates) · [macOS Settings](#macos-settings) · [Docker](#docker) ·
 [Cheatsheet](#cheatsheet-1)
+
 ## Window Keys
+
 Focus, swap and move windows between desktops/workspaces, fill, lay out and rescue them; Caps Lock held is the prefix. More: [Window Keys](reference/windows.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `Ctrl+Option+Cmd+arrows`, `Caps+arrows` | Focus the window in that direction, across screens too | mac |
@@ -39,8 +45,11 @@ Focus, swap and move windows between desktops/workspaces, fill, lay out and resc
 | `open -g "hammerspoon://window-rescue"` | Window rescue over SSH (`?all=1` for every app); logs to window-rescue.log | mac |
 | `open -g "hammerspoon://window-keys-probe"` | When a window will not move to another desktop: log the spots that drag it | mac |
 | `hidutil property --set '{"UserKeyMapping":[]}'` | Give Caps Lock back if Hammerspoon crashed | mac |
+
 ## Captures
+
 Screenshots, screen recording, text from the screen (OCR) and the colour picker, on the Caps layer. More: [Captures](reference/captures.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `Caps+C` | Screenshot of an area → clipboard | mac · omarchy |
@@ -49,21 +58,24 @@ Screenshots, screen recording, text from the screen (OCR) and the colour picker,
 | `Caps+V` | Record the screen (screen recording, video); `Caps+V` again stops | mac · omarchy |
 | `Caps+M` | Capture menu (CleanShot's All-in-One on the Mac) | mac · omarchy |
 | `Caps+P` | Colour picker (color): the pick copied as `#RRGGBB` on the Mac | mac · omarchy |
-| `Ctrl+Option+Cmd+C`, `+X`, `+V`, `+M`, `+P` | The same captures without Caps Lock | mac |
-| `Ctrl+Alt+Super+C`, `+X`, `+V`, `+M`, `+P` | The same captures without Caps Lock | omarchy |
+| `Ctrl+Option+Cmd+C`, `Ctrl+Option+Cmd+X`, `Ctrl+Option+Cmd+V`, `Ctrl+Option+Cmd+M`, `Ctrl+Option+Cmd+P` | The same captures without Caps Lock | mac |
+| `Ctrl+Alt+Super+C`, `Ctrl+Alt+Super+X`, `Ctrl+Alt+Super+V`, `Ctrl+Alt+Super+M`, `Ctrl+Alt+Super+P` | The same captures without Caps Lock | omarchy |
 | `Cmd+Ctrl+Esc` | Stop a screen recording (macOS's own stop key) | mac |
 | `Cmd+Shift+3`, `Cmd+Shift+4`, `Cmd+Shift+5` | macOS's own screenshot keys (still work) | mac |
 | `Print`, `Alt+Print`, `Super+Print`, `Super+Ctrl+Print`, `Super+Ctrl+C` | Omarchy's own screenshot and capture keys (still work) | omarchy |
 | `screen-text` | Select an area; its text goes to the clipboard (OCR without CleanShot) | mac |
 | `screen-text --dry-run` | Print the commands `screen-text` would run | mac |
 | `omarchy-capture-text` | Text from the screen (OCR), what `Caps+X` runs | omarchy |
+
 ## Dictation
+
 Hold a key and talk; let go and the text is typed where the cursor is (speech to text, voice typing). More: [Dictation](reference/dictation.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `Right Option` (held alone) | Dictate while held, after 0.3 s held alone (push to talk) | mac |
 | `Right Alt` (held) | Dictate while held (push to talk, Omarchy's own) | omarchy |
-| `Caps+Space` | Start / stop dictation | mac · omarchy |
+| `Caps+Space` | Start / stop dictation (speech to text, voice typing) | mac · omarchy |
 | `Alt+Space` | Start / stop dictation (Omarchy's own) | omarchy |
 | `F9` | Omarchy's dictation key, from `~/.config/hypr/bindings.lua` | omarchy |
 | `Globe` twice | Apple's dictation, as macOS's Keyboard settings have it | mac |
@@ -72,8 +84,11 @@ Hold a key and talk; let go and the text is typed where the cursor is (speech to
 | `dictation-switch voxtype`, `dictation-switch superwhisper` | Use Voxtype or Superwhisper | omarchy |
 | `dictation-switch --dry-run` | Only print the commands a switch would run | mac · omarchy |
 | `~/guides/dictation/vocab.sh status` | Check the shared vocabulary (terms, replacements) | mac · omarchy |
+
 ## Open or Switch to an App
+
 Hold Caps Lock, tap O, then a letter: the app opens, or comes to the front if it runs (Esc or 3 seconds cancels). More: [Open or Switch to an App](reference/app-keys.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `Caps+O A` | Open or switch to Claude | mac · omarchy |
@@ -89,18 +104,25 @@ Hold Caps Lock, tap O, then a letter: the app opens, or comes to the front if it
 | `Caps+O S` | Open or switch to Slack | mac · omarchy |
 | `Caps+O T` | Open or switch to Teams (a web app on Omarchy) | mac · omarchy |
 | `Caps+O Z` | Open or switch to Zoom (a web app on Omarchy) | mac · omarchy |
+
 ## Copy and Paste
+
 Copy, paste and clipboard history in every app and terminal; selecting with the mouse in a terminal copies at once. More: [Copy and Paste](reference/copy-paste.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `Cmd+C`, `Cmd+V`, `Cmd+X`, `Cmd+A` | Copy / paste / cut / select all, in every app and terminal | mac |
 | `Super+C`, `Super+V`, `Super+X`, `Super+A` | Copy / paste / cut / select all, in every app and terminal | omarchy |
-| `Ctrl+Shift+C`, `Ctrl+Shift+V` | Copy / paste in a terminal (what `Super+C` / `V` send); `Ctrl+C` still stops | omarchy |
+| `Ctrl+Shift+C`, `Ctrl+Shift+V` | Copy / paste in a terminal (what `Super+C` / `Super+V` send); `Ctrl+C` still stops | omarchy |
 | `Shift+Cmd+V` | Clipboard history (Paste, from Setapp); Spotlight has one too | mac |
 | `Super+Ctrl+V`, `Super+Shift+V` | Clipboard history | omarchy |
-| `Ctrl-b [`, then `v`, `y` | Copy in tmux or Herdr → the clipboard, over SSH too (OSC 52) | all |
+| Select with the mouse | Copies at once in every terminal (copy on select) | all |
+| `Ctrl-b [ then v, y` | Copy in tmux or Herdr → the clipboard, over SSH too (OSC 52) | all |
+
 ## Terminal Tabs and Splits
+
 The terminal's own tabs and splits (Ghostty) with tmux's letters, behind `Cmd-b` on the Macs and `Super-b` on Omarchy. More: [Terminals](reference/terminals.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `Cmd-b c` | New tab (Ghostty) | mac |
@@ -109,16 +131,16 @@ The terminal's own tabs and splits (Ghostty) with tmux's letters, behind `Cmd-b`
 | `Super-b %`, `Super-b v` | Split right (side by side): a new split/pane | omarchy |
 | `Cmd-b "`, `Cmd-b -` | Split down (stacked): a new split/pane | mac |
 | `Super-b "`, `Super-b -` | Split down (stacked): a new split/pane | omarchy |
-| `Cmd-b h`, `j`, `k`, `l`, `Cmd-b arrows` | Focus the split/pane left, down, up, right | mac |
-| `Super-b h`, `j`, `k`, `l`, `Super-b arrows` | Focus the split/pane left, down, up, right | omarchy |
+| `Cmd-b h`, `Cmd-b j`, `Cmd-b k`, `Cmd-b l`, `Cmd-b arrows` | Focus the split/pane left, down, up, right | mac |
+| `Super-b h`, `Super-b j`, `Super-b k`, `Super-b l`, `Super-b arrows` | Focus the split/pane left, down, up, right | omarchy |
 | `Cmd-b ;`, `Cmd-b o` | Previous / next split | mac |
 | `Super-b ;`, `Super-b o` | Previous / next split | omarchy |
 | `Cmd-b x`, `Cmd-b &` | Close split / close tab (asks first while a program runs) | mac |
 | `Super-b x`, `Super-b &` | Close split / close tab (asks first while a program runs) | omarchy |
 | `Cmd-b z` | Zoom the split | mac |
 | `Super-b z` | Zoom the split | omarchy |
-| `Cmd-b 1`..`9`, `Cmd-b n`, `Cmd-b p` | Go to tab N, next / previous tab | mac |
-| `Super-b 1`..`9`, `Super-b n`, `Super-b p` | Go to tab N, next / previous tab | omarchy |
+| `Cmd-b 1–9`, `Cmd-b n`, `Cmd-b p` | Go to tab N, next / previous tab | mac |
+| `Super-b 1–9`, `Super-b n`, `Super-b p` | Go to tab N, next / previous tab | omarchy |
 | `Cmd-b ,` | Rename tab | mac |
 | `Super-b ,` | Rename tab | omarchy |
 | `Cmd-b Shift-e`, `Cmd-b =` | Make splits equal (tmux `E`) | mac |
@@ -129,22 +151,26 @@ The terminal's own tabs and splits (Ghostty) with tmux's letters, behind `Cmd-b`
 | `Super-b r` | Reload Ghostty's config (new key bindings still need a restart) | omarchy |
 | `Cmd-b ?` | Ghostty's command palette | mac |
 | `Super-b ?` | Ghostty's command palette | omarchy |
-| `Cmd+T`, `Cmd+D`, `Cmd+1`..`9` | Ghostty's native keys: new tab, split, go to tab | mac |
+| `Cmd+T`, `Cmd+D`, `Cmd+1–9` | Ghostty's native keys: new tab, split, go to tab | mac |
 | `Ctrl+Shift+T`, `Ctrl+Shift+W`, `Ctrl+Tab` | Ghostty's native keys: new tab, close, next tab | omarchy |
 | `Cmd+Opt+arrows` | Focus the split/pane in that direction (Ghostty and iTerm2's own) | mac |
 | `Cmd+[`, `Cmd+]` | Previous / next Ghostty split | mac |
 | `Super+Ctrl+[`, `Super+Ctrl+]` | Previous / next Ghostty split | omarchy |
 | `Cmd+Ctrl+arrows` | Resize the Ghostty split | mac |
 | `Super+Ctrl+Shift+arrows` | Resize the Ghostty split 100 px | omarchy |
+
 ## tmux and Herdr
+
 One tmux and Herdr config on every machine; the prefix is `Ctrl-b` or `Ctrl-Space`: press it, release, then the key. More: [tmux and Herdr](reference/tmux-herdr.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `tat` | Attach to, or create, the tmux session named after this folder | all |
 | `tat <name>` | Attach to, or create, a named session; inside tmux it switches instead | all |
 | `tm` | Attach to, or create, the tmux session `main` | all |
+| `Ctrl-Space` | The second tmux and Herdr prefix: works wherever `Ctrl-b` does | all |
 | `Ctrl-b d` | Detach; the session keeps running (`tmux ls` lists them) | all |
-| `Ctrl-b h`, `j`, `k`, `l`, `Ctrl-b arrows` | Focus the pane left, down, up, right | all |
+| `Ctrl-b h`, `Ctrl-b j`, `Ctrl-b k`, `Ctrl-b l`, `Ctrl-b arrows` | Focus the pane left, down, up, right | all |
 | `Ctrl-Alt-arrows` | Focus the pane in that direction, no prefix | all |
 | `Ctrl-Alt-Shift-arrows` | Resize the pane, no prefix | all |
 | `Ctrl-b Alt-arrows` | Resize the pane | all |
@@ -158,12 +184,12 @@ One tmux and Herdr config on every machine; the prefix is `Ctrl-b` or `Ctrl-Spac
 | `Ctrl-b Shift-e` | Spread the panes evenly, equal sizes (Herdr: `herdr-equalize`) | all |
 | `Ctrl-b !` | Break the pane out into a new window (tmux) or tab (Herdr) | all |
 | `Ctrl-b Shift-j` | Move (join) the pane into another window or tab you pick | all |
-| `Ctrl-b Space`, `Ctrl-b Alt-1`..`7` | Next preset layout / pick one: side by side, stacked, main, tiled… | all |
+| `Ctrl-b Space`, `Ctrl-b Alt-1–7` | Next preset layout / pick one: side by side, stacked, main, tiled… | all |
 | `Ctrl-b Ctrl-o`, `Ctrl-b Alt-o` | Rotate the panes forward / back | all |
 | `Ctrl-b c`, `Ctrl-b ,`, `Ctrl-b &` | New / rename / kill window (tmux) or tab (Herdr) | all |
-| `Alt-1`..`9`, `Ctrl-b 1`..`9`, `Ctrl-b n`, `Ctrl-b p` | Go to window/tab N, next, previous | all |
-| `Ctrl-b R`, `C`, `K`, `P`, `N` | tmux sessions: rename / new / kill / previous / next | all |
-| `Ctrl-b Shift-r` (or `$`), `Shift-c`, `Shift-k`, `Shift-p`, `Shift-n` | Herdr workspaces: rename / new / close / previous / next | all |
+| `Alt-1–9`, `Ctrl-b 1–9`, `Ctrl-b n`, `Ctrl-b p` | Go to window/tab N, next, previous | all |
+| `Ctrl-b R`, `Ctrl-b C`, `Ctrl-b K`, `Ctrl-b P`, `Ctrl-b N` | tmux sessions: rename / new / kill / previous / next | all |
+| `Ctrl-b Shift-r`, `Ctrl-b $`, `Ctrl-b Shift-c`, `Ctrl-b Shift-k`, `Ctrl-b Shift-p`, `Ctrl-b Shift-n` | Herdr workspaces: rename / new / close / previous / next | all |
 | `Ctrl-b s`, `Ctrl-b w` | Choose a session / window (tmux); workspace picker (Herdr) | all |
 | `Ctrl-b (`, `Ctrl-b )` | Previous / next session (tmux) or workspace (Herdr) | all |
 | `Ctrl-b f` | Find window (tmux); goto picker (Herdr) | all |
@@ -173,7 +199,7 @@ One tmux and Herdr config on every machine; the prefix is `Ctrl-b` or `Ctrl-Spac
 | `Ctrl-b e` | Open the scrollback in `$EDITOR` (popup) | all |
 | `Ctrl-b Shift-t` | Rename the pane (pane title) | all |
 | `Ctrl-b ?` | Key list (Omarchy's menu on Omarchy); help in Herdr | all |
-| `Ctrl-b b`, `Shift-o`, `Shift-s`, `Shift-g` | Herdr: sidebar, notification target, settings, new git worktree | all |
+| `Ctrl-b b`, `Ctrl-b Shift-o`, `Ctrl-b Shift-s`, `Ctrl-b Shift-g` | Herdr: sidebar, notification target, settings, new git worktree | all |
 | `Alt-Up`, `Alt-Down` | Herdr: previous / next space | all |
 | `Alt-Shift-Left`, `Alt-Shift-Right` | Herdr: move the tab left / right | all |
 | `Alt-Shift-Up`, `Alt-Shift-Down` | Herdr app: previous / next agent | mac · omarchy |
@@ -182,15 +208,18 @@ One tmux and Herdr config on every machine; the prefix is `Ctrl-b` or `Ctrl-Spac
 | `Super+Alt+K`, `Super+Ctrl+K` | List every key | omarchy |
 | `herdr` | Start or attach terminal Herdr (from a phone too) | all |
 | `hc`, `hc attach --observe <terminal>` | The Herdr app's terminals: list and attach (`Ctrl+\` detaches) / only watch | mac · omarchy |
-| `herdr-layout` | Herdr's preset layouts and rotation, behind `Ctrl-b Space`, `Alt-1`..`7`, `Ctrl-o` | all |
+| `herdr-layout` | Herdr: preset layouts and rotation (behind `Ctrl-b Space`, `Ctrl-b Ctrl-o`) | all |
 | `herdr-join` | Move a Herdr pane into another tab, behind `Ctrl-b Shift-j` | all |
 | `herdr-equalize` | Make every pane in a Herdr tab equal, behind `Ctrl-b Shift-e` | all |
 | `herdr server reload-config` | Reload Herdr's config in the running server | all |
 | `herdr server stop` | Stop the Herdr server (ends the programs in its panes) | all |
 | `omarchy refresh tmux`, `omarchy refresh herdr` | Put Omarchy's stock tmux or Herdr config back | omarchy |
 | `chezmoi apply ~/.config/tmux/tmux.conf` | Restore the shared tmux config (`~/.config/herdr/config.toml` for Herdr) | all |
+
 ## Wave Panes and Tabs
+
 Wave's own keys use Cmd on macOS where they use Alt on Linux; the shell helpers work inside Wave on both. More: [Wave Panes and Tabs](reference/wave.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `Cmd+D` | Wave: split right | mac |
@@ -206,12 +235,15 @@ Wave's own keys use Cmd on macOS where they use Alt on Linux; the shell helpers 
 | `wsplit right`, `wsplit down` | Wave: split from the shell, as `wsr` / `wsd` | mac · omarchy |
 | `wt` | Wave: new pane in this folder, Wave picks where | mac · omarchy |
 | `wr <command> [args...]` | Wave: new pane running a command | mac · omarchy |
+
 ## Terminal Apps
+
 iTerm2's shell integration, the keys the terminal must leave to the programs in it, and Ghostty over SSH. More: [Terminals](reference/terminals.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `Left Option` | Alt (Meta) in every Mac terminal; right Option types special characters | mac |
-| `Cmd+Shift+Up`, `Cmd+Shift+Down` | iTerm2: jump to the previous / next prompt | mac |
+| `Cmd+Shift+Up`, `Cmd+Shift+Down` | iTerm2 shell integration: jump to the previous / next prompt | mac |
 | `Cmd+Shift+A` | iTerm2: select the output of the last command (then `Cmd+C`) | mac |
 | `Cmd+Shift+B` | iTerm2's Toolbelt: recent folders, command history, captured output | mac |
 | `imgcat f.png` | iTerm2: show an image in the terminal | mac |
@@ -222,14 +254,17 @@ iTerm2's shell integration, the keys the terminal must leave to the programs in 
 | `Ctrl-x Ctrl-s` | Claude Code: send queued messages where `Ctrl-Enter` arrives as Enter | all |
 | `Shift-Enter`, `Ctrl-j` | Claude Code: new line (`Alt-Enter` splits in tmux and Herdr) | all |
 | `Ctrl-b Ctrl-b` | Claude Code: run in the background, inside tmux or Herdr | all |
-| `Ctrl-Tab`, `Ctrl-PgUp`, `Ctrl-PgDn` | Ghostty's own tabs (`Alt-1`..`9` go to tmux and Herdr) | omarchy |
+| `Ctrl-Tab`, `Ctrl-PgUp`, `Ctrl-PgDn` | Ghostty's own tabs (`Alt-1–9` go to tmux and Herdr) | omarchy |
 | `Ctrl+Shift+,` | Reload Ghostty's config (new key bindings need a restart) | omarchy |
 | `Cmd+Shift+,` | Reload Ghostty's config (new key bindings need a restart) | mac |
 | `ghostty +list-keybinds` | The keys Ghostty still takes | all |
 | `tic -x -o ~/.terminfo ~/.local/share/chezmoi/terminfo/xterm-ghostty.terminfo` | Install Ghostty's terminal description (garbled typing over SSH) | all |
 | `infocmp -x xterm-ghostty \| ssh <host> 'tic -x -'` | Copy Ghostty's terminal description to a host | all |
+
 ## Shell
+
 zsh's keys on every host (vi mode, history, completion), fzf's keys, zoxide jumps and small helpers. More: [Shell and CLI Tools](reference/shell.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `Esc` | vi normal mode at the prompt (`i`, `a`, `A` back to typing) | all |
@@ -257,8 +292,11 @@ zsh's keys on every host (vi mode, history, completion), fzf's keys, zoxide jump
 | `mkdir <dir>` | `mkdir -p`: makes the parent folders too | all |
 | `ln` | `ln -v`: says what it links | all |
 | `exec zsh` | Restart the shell, to load a changed config | all |
+
 ## CLI Tools
+
 Modern CLI tools under their own names, each with a fallback; `ls`, `cat`, `df` and `du` stay standard. More: [Shell and CLI Tools](reference/shell.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `ls` | The system's own `ls`, in colour on a terminal (`\ls` skips the alias) | all |
@@ -275,20 +313,26 @@ Modern CLI tools under their own names, each with a fallback; `ls`, `cat`, `df` 
 | `top` | btop: CPU, memory, disks and network monitor | all |
 | `http GET api.github.com/users/simars`, `https` | HTTP requests with formatted, coloured JSON (httpie) | all |
 | `man <command>` | Man pages, through `bat` | all |
+
 ## GNU Tools on macOS
+
 On macOS `userland` picks the GNU or Apple versions of `ls`, `sed`, `grep` and the rest, in your interactive shell. More: [Shell and CLI Tools](reference/shell.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `userland` | Show the current mode | mac |
-| `userland gnu` | GNU tools under the plain names (`ls` is `gls`); scripts keep Apple's (default) | mac |
+| `userland gnu` | GNU `ls`, `sed`, `grep`… under the plain names; scripts keep Apple's (default) | mac |
 | `userland apple` | Apple's tools; GNU stays as `gsed`, `gls`, `gtar`, ... | mac |
 | `userland gnu-path` | GNU first on `PATH`, for a Linux-minded script or Makefile too | mac |
 | `export MACOS_USERLAND=apple` | This Mac's default mode (in `~/.zshrc.local`; or `gnu-path`) | mac |
 | `\sed ...`, `command sed ...` | Run Apple's command once in `gnu` mode | mac |
 | `find . -name '*.txt' -exec gsed -i 's/a/b/' {} +` | Use the `g` name after `sudo`, `xargs`, `find -exec`, `bash -c` | mac |
 | `stat -c %Y f 2>/dev/null \|\| stat -f %m f` | Portable scripts: GNU form first, BSD fallback | all |
+
 ## Omarchy Helpers
+
 Omarchy's own shell helpers and keys, on every host: the Macs load a generated copy. More: [Shell and CLI Tools](reference/shell.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `cx` | Claude Code in auto permission mode | all |
@@ -317,11 +361,14 @@ Omarchy's own shell helpers and keys, on every host: the Macs load a generated c
 | `mup` | `mise up` without the release-age wait | all |
 | `compress dir`, `decompress f.tar.gz` | tar.gz a folder / untar one | all |
 | `ssh host` | Reconnecting ssh: a dropped session reconnects until `Ctrl + C` | all |
+
 ## Search
+
 ripgrep (`rg`) searches folders recursively for a regex and respects `.gitignore`. More: [Shell and CLI Tools](reference/shell.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
-| `rg <query>` | Search the current folder recursively: `rg "MISE_ENV_AUTO_RELOAD"` | all |
+| `rg <query>` | ripgrep: search this folder recursively for a regex (respects `.gitignore`) | all |
 | `rg -i <query>` | Search ignoring case: `rg -i "homebrew"` | all |
 | `rg -t <type> <query>` | Search one file type: `rg -truby`, `rg -tpy "dataclass"`, `rg -tgo` | all |
 | `rg -g '<glob>' <query>` | Search files matching a glob: `rg -g '*.tmpl' "chezmoi"` | all |
@@ -329,8 +376,11 @@ ripgrep (`rg`) searches folders recursively for a regex and respects `.gitignore
 | `rg -C <num> <query>` | Show N lines of context around each match: `rg -C 3 "func main"` | all |
 | `rg --hidden <query>` | Search hidden files and dotfiles too | all |
 | `rg -l '\r$'` | Find files with CRLF line endings | all |
+
 ## Git
+
 Git shortcuts, cloning over SSH, the shared exclude list, the commit hooks and the legacy `config` bare repository. More: [Git](reference/git.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `git aa` | `git add --all`: stage everything | all |
@@ -354,8 +404,11 @@ Git shortcuts, cloning over SSH, the shared exclude list, the commit hooks and t
 | `gitleaks git --pre-commit --staged --redact` | Scan staged changes for secrets by hand | all |
 | `git --version` | The global hooks need git 2.54 or later | all |
 | `git-helper-check`, `git-helper-check -v` | Credential helpers whose program is missing, with the fix | all |
+
 ## chezmoi and Dotfiles
+
 chezmoi applies these dotfiles from `~/.local/share/chezmoi`; each apply ends with a to-do list. More: [chezmoi and Dotfiles](reference/dotfiles.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `cz` | `chezmoi` | all |
@@ -377,8 +430,11 @@ chezmoi applies these dotfiles from `~/.local/share/chezmoi`; each apply ends wi
 | `~/.zshrc.local` | This machine's own zsh settings, `PATH`, work env files | all |
 | `~/.gitconfig.local` | This machine's own git settings (signing keys) | all |
 | `~/secrets.env` | Local secrets and API tokens (never committed) | all |
+
 ## Agents
+
 The coding agents: shortcuts, the project's 1Password secrets, the alternate Claude account and Claude Code's shell. More: [Agents](reference/agents.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `with-op <cmd>` | Run a command with the project's 1Password secrets (`.op-env` or `.env`) | all |
@@ -405,8 +461,11 @@ The coding agents: shortcuts, the project's 1Password secrets, the alternate Cla
 | `export CLAUDE_CODE_SHELL=/bin/zsh` | Claude Code back on zsh on one host (in `~/.zshenv`) | mac |
 | `~/.bashrc.local` | Host additions to Claude Code's bash (lines installers append) | mac |
 | `.chezmoidata/agents.toml` | Vim keys, copy on select and mouse for every agent | all |
+
 ## Machines and SSH
+
 Reaching the machines over SSH and Tailscale, telling them apart, and bringing them all in step after a push. More: [Machines and SSH](reference/machines.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `ssh <machine>`, `ssh <machine>.tailnet` | SSH over Tailscale | all |
@@ -432,8 +491,11 @@ Reaching the machines over SSH and Tailscale, telling them apart, and bringing t
 | `machines-update --check` | Read-only health of every machine | all |
 | `machines-update --dry-run` | Print the commands only | all |
 | `dotfiles-behind`, `dotfiles-behind --fetch` | Is this machine behind GitHub? / check now | all |
+
 ## Runtimes (mise)
+
 `mise` manages the runtimes (Node, Python, Go, Ruby); projects pin their own versions. More: [Runtimes](reference/runtimes.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `mise ls` | Installed runtime versions and which are active | all |
@@ -460,27 +522,33 @@ Reaching the machines over SSH and Tailscale, telling them apart, and bringing t
 | `b` | `bundle` | all |
 | `s` | `rspec` | all |
 | `migrate` | Rails: migrate, roll back, migrate again, prepare the test database | all |
+
 ## Editors
+
 The default editor, Neovim (LazyVim, as on Omarchy) and line endings. More: [Editors](reference/editors.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
-| `e <file>` | Open in `$EDITOR` | all |
+| `e <file>` | Open in `$EDITOR`, the default editor | all |
 | `v <file>` | Open in `$VISUAL`, or `$EDITOR` when it is unset | all |
 | `echo $EDITOR $VISUAL` | Which editor was picked | all |
-| `<leader>ff`, `<leader>fb` | Neovim: find files / buffers (leader is Space) | all |
+| `<leader>ff`, `<leader>fb` | Neovim (nvim): find files / buffers (leader is Space) | all |
 | `<leader>sg`, `<leader>/` | Neovim: live grep (search in files) | all |
 | `<leader>fg` | Neovim: git files | all |
 | `<leader>gg` | Neovim: lazygit | all |
 | `<leader>e` | Neovim: file tree (neo-tree) | all |
-| `Ctrl+h`, `j`, `k`, `l` | Neovim: move between windows (LazyVim) | all |
+| `Ctrl+h`, `Ctrl+j`, `Ctrl+k`, `Ctrl+l` | Neovim: move between windows (LazyVim) | all |
 | `:Lazy restore` | Neovim: install the pinned plugin commits | all |
 | `:lua vim.g.autoformat = true` | Neovim: format on save for this session | all |
 | `:Lf`, `:Lf!` | Save with LF line endings (fixes CRLF and mixed) | all |
 | `:set ff?` | The buffer's line-ending format (`dos` is CRLF) | all |
 | `file <path>` | A file's line endings, from the shell | all |
 | `rg -l0 '\r$' . \| xargs -0 perl -pi -e 's/\r$//'` | Convert CRLF to LF in bulk | all |
+
 ## Setup and Updates
+
 A new machine in one command, what is left afterwards, and what to check after an OS update. More: [Setup and Updates](reference/setup.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `bash <(curl -fsSL https://raw.githubusercontent.com/simars/dotfiles/main/bootstrap/macos.sh)` | Set up a new Apple-silicon Mac in one command | mac |
@@ -498,8 +566,11 @@ A new machine in one command, what is left afterwards, and what to check after a
 | `mkdir -p ~/.local/share/lunarvim && ln -s /usr/share/lunarvim ~/.local/share/lunarvim/lvim` | LunarVim's one-time link, then `lvim --headless +qa` | omarchy |
 | `~/guides/omarchy/zsh/undo.sh` | Undo the zsh hand-over in `~/.bashrc` | omarchy |
 | `sudo pacdiff` | Merge `.pacnew` files | omarchy |
+
 ## macOS Settings
+
 The settings chezmoi keeps the same on every Mac, the privacy permissions it checks, and the shared iTerm2 look. More: [macOS Settings](reference/macos.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `mac-permissions` | Privacy permissions this setup needs: `OK`, `DENIED` or `NOT ASKED` | mac |
@@ -507,19 +578,25 @@ The settings chezmoi keeps the same on every Mac, the privacy permissions it che
 | `mac-permissions --reset` | Clear denied answers, so the app asks again | mac |
 | `mac-permissions --open --dry-run` | Print the commands only (`--reset` too) | mac |
 | `.chezmoidata/macos.toml` | Dock, Finder, trackpad, iTerm2 settings for every Mac | mac |
-| `Ctrl+Option+Shift+1`..`0`, `-`, `=` | macOS's hidden "Switch to Desktop N" (the window keys press it) | mac |
+| `Ctrl+Option+Shift+1–0`, `Ctrl+Option+Shift+-`, `Ctrl+Option+Shift+=` | macOS's hidden "Switch to Desktop N" (the window keys press it) | mac |
 | `Ctrl+Option+Cmd+8` | Invert Colors: keep it off, it takes desktop 8 | mac |
 | `Cmd-Space` | Spotlight (its menu bar icon is off) | mac |
+
 ## Docker
+
 Docker helpers, in `~/.aliases` (zsh and bash). More: [Docker](reference/docker.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `dkill` | `docker compose down` in every subfolder with a compose file: `cd ~/code && dkill` | all |
 | `dprune` | Remove every stopped container, unused image, network and volume, no prompt | all |
 | `d` | `docker` | all |
 | `Super+Shift+D` | Omarchy's Docker | omarchy |
+
 ## Cheatsheet
+
 Finding things in this cheatsheet from the terminal. More: [Cheatsheet](reference/cheatsheet.md)
+
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `cheat <words>` | Entries matching every word, any case: `cheat ocr` | all |

@@ -72,7 +72,7 @@ On macOS, `userland` decides which variant the plain names `ls`, `sed`, `grep`, 
 
 `ripgrep` recursively searches directories for regex patterns while respecting `.gitignore`.
 
-The patterns are in the cheatsheet's [Search](../CHEATSHEET.md#search) group. More examples: `rg -truby "ActiveRecord"`, `rg -tpy "dataclass"`, `rg -tgo "http.Handler"`, `rg --hidden "TODO"`.
+The patterns are in the cheatsheet's [Search](../CHEATSHEET.md#search) group. More examples: `rg "MISE_ENV_AUTO_RELOAD"`, `rg -truby "ActiveRecord"`, `rg -tpy "dataclass"`, `rg -tgo "http.Handler"`, `rg --hidden "TODO"`.
 
 ## fzf Interactive Keybindings
 
