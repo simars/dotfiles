@@ -142,19 +142,37 @@ check_sheet() {
 }
 
 # check_file_links: a file:/// link in docs (not docs/superpowers), AGENTS.md, .agents or dot_agents is an error.
+# A grep that fails (status above 1) is an error too, never a pass.
 check_file_links() {
-    local where hit rest bad=0
-    local -a found=()
+    local where hit rest files grc=0 bad=0
+    local -a roots=() list=()
     for where in "$repo/docs" "$repo/AGENTS.md" "$repo/.agents" "$repo/dot_agents"; do
-        if [[ -e "$where" ]]; then found+=("$where"); fi
+        if [[ -e "$where" ]]; then roots+=("$where"); fi
     done
-    if [[ ${#found[@]} -eq 0 ]]; then return 0; fi
-    while IFS= read -r hit; do
-        [[ -n "$hit" ]] || continue
-        rest="${hit#*:}"
-        echo "${hit%%:*}:${rest%%:*}: file:/// link"
+    if [[ ${#roots[@]} -eq 0 ]]; then return 0; fi
+    files="$(run find "${roots[@]}" -path "$repo/docs/superpowers" -prune -o -type f -print)" || {
+        echo "cheat: find failed" >&2
+        return 1
+    }
+    while IFS= read -r where; do
+        if [[ -n "$where" ]]; then list+=("$where"); fi
+    done << EOF
+$files
+EOF
+    if [[ ${#list[@]} -eq 0 ]]; then return 0; fi
+    hit="$(run grep -Hn 'file:///' "${list[@]}")" || grc=$?
+    if [[ $grc -gt 1 ]]; then
+        echo "cheat: grep failed (status $grc) while looking for file:/// links" >&2
+        return 1
+    fi
+    while IFS= read -r where; do
+        [[ -n "$where" ]] || continue
+        rest="${where#*:}"
+        echo "${where%%:*}:${rest%%:*}: file:/// link"
         bad=1
-    done < <(run grep -rn --exclude-dir=superpowers 'file:///' "${found[@]}" || true)
+    done << EOF
+$hit
+EOF
     return "$bad"
 }
 

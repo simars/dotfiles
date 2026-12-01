@@ -238,6 +238,28 @@ printf 'More text\nsee file:///Users/x/notes\n' >> "$repo_copy/docs/reference/ca
 CHEAT_REPO="$repo_copy" cheat --check
 check "--check (repo): a file:/// link names its file and line" "1|$repo_copy/docs/reference/captures.md:9: file:/// link" "$rc|$(out)"
 
+# A grep that fails is an error, not "no file:/// links".
+stub="$work/stub-bin"
+mkdir -p "$stub"
+printf '#!/bin/sh\nexit 2\n' > "$stub/grep"
+chmod +x "$stub/grep"
+PATH="$stub:$PATH" CHEAT_REPO="$repo_copy" cheat --check
+check "--check (repo): a failing grep is an error" "1|1" "$rc|$(err | grep -c '^cheat: grep failed')"
+
+# <branch> is not <br>.
+mkdir -p "$work/branch/reference"
+cp "$fx"/docs/reference/*.md "$work/branch/reference/"
+# shellcheck disable=SC2016
+sed 's/`Caps+C`/`git switch <branch>`/' "$fx/docs/CHEATSHEET.md" > "$work/branch/CHEATSHEET.md"
+cheat --check "$work/branch/CHEATSHEET.md"
+check "--check: <branch> in Keys is not a <br>" "0|0" "$rc|$(lines)"
+# shellcheck disable=SC2016
+printf '| `x` | a<br/>b | mac |\n| `y` | a<BR >b | mac |\n' > "$work/br-rows"
+# shellcheck disable=SC2016
+sed '/^| `Caps+U`/r '"$work/br-rows" "$fx/docs/CHEATSHEET.md" > "$work/branch/br.md"
+cheat --check "$work/branch/br.md"
+check "--check: <br/> and <BR > still fail" "1|2" "$rc|$(lines)"
+
 cheat -z
 check "cheat -z: usage error, exit 2" "2|0" "$rc|$(out | grep -c '')"
 check "cheat -z: usage on stderr" 1 "$(grep -c '^usage: cheat' "$work/err")"

@@ -223,7 +223,7 @@ function lint(line,   k, cells, where, w, nw, bad, does, target, rest) {
         return
     }
     if (!ingroup) return
-    if (mode == "check" && tolower(line) ~ /<br/) problem("<br> in a table cell or line")
+    if (mode == "check" && tolower(line) ~ /<br[ \t]*\/?>/) problem("<br> in a table cell or line")
     if (want_intro && line !~ /^[ \t]*$/) {
         want_intro = 0
         if (line ~ /^[|#]/) {
