@@ -76,6 +76,26 @@ check "cheat send workspace: the omarchy row" 1 "$(grep -c ' omarchy  *Window Ke
 cheat send mac
 check "cheat send mac: one line" 1 "$(lines)"
 
+# Each argument is matched as a whole (a quoted phrase is one substring); separate arguments must all match.
+cheat "the window to the"
+check "cheat 'the window to the': the phrase matches one row" "0|1" "$rc|$(lines)"
+check "cheat 'the window to the': the Focus row" 1 "$(grep -c '^Caps+←  *Focus the window to the left' "$work/out")"
+cheat the window to the
+check "cheat the window to the: the words match three rows" "0|3" "$rc|$(lines)"
+cheat "send the window"
+check "cheat 'send the window': both send rows" "0|2" "$rc|$(lines)"
+cheat "window send"
+check "cheat 'window send': no row holds that phrase" "1|0" "$rc|$(lines)"
+cheat window send
+check "cheat window send: the words match both send rows" "0|2" "$rc|$(lines)"
+cheat " ocr "
+check "cheat ' ocr ': spaces around a phrase are ignored" "0|1" "$rc|$(lines)"
+# The printed command passes the arguments apart (joined by \037) and runs as printed.
+cheat send workspace
+check "cheat send workspace: the printed q holds both words apart" 1 "$(grep -cF -- "-v \$'q=send\\037workspace' " "$work/err")"
+printed="$(sed -n 's/^+ //p' "$work/err")"
+check "cheat send workspace: the printed command gives the same rows" "$(out)" "$(eval "$printed" 2> /dev/null)"
+
 # Regex characters are plain text: no match and no awk error.
 for word in 'c++' '*' '[' "\\" '.'; do
     cheat "$word"
@@ -131,6 +151,62 @@ check "awk search width=40: the continuation starts at the Does column" "3 3" \
     "$(sed -n 1p "$work/out" | awk '{ print index($0, "Sixty") - 1 }') $(sed -n 2p "$work/out" | awk '{ match($0, /^ */); print RLENGTH }')"
 check "awk search width=40: nothing is lost in the wrap" "$long" \
     "$(awk 'NR == 1 { sub(/^k +/, ""); sub(/  +all  +Long$/, "") } { sub(/^ +/, ""); printf "%s%s", sep, $0; sep = " " }' "$work/out")"
+
+# A long Keys cell wraps at its ", " separators within a capped Keys column (35% of the width, at least 16); a
+# comma-free key longer than the cap gets a line of its own. Piped (width 0): one line per entry, as before.
+cat > "$work/keys.md" << 'EOF'
+## Keys
+
+Long keys. More: [Keys](reference/keys.md)
+
+| Keys / Command | Does | Where |
+| :--- | :--- | :--- |
+| `Ctrl-b Shift-r`, `Ctrl-b $`, `Ctrl-b Shift-c`, `Ctrl-b Shift-k` | Rename, new, close or kill | all |
+| `k` | Short | all |
+| `averyveryverylongcommandwithoutcommas --flag` | Unbreakable | all |
+EOF
+LC_ALL=C awk -f "$cheat_awk" -v mode=group -v g=keys -v width=60 -v color=0 "$work/keys.md" > "$work/out"
+check "awk group width=60: the long key wraps at its commas, Does on the first line" \
+    "Ctrl-b Shift-r,        Rename, new, close or kill  all
+Ctrl-b \$,
+Ctrl-b Shift-c,
+Ctrl-b Shift-k
+k                      Short                       all
+averyveryverylongcommandwithoutcommas --flag
+                       Unbreakable                 all" "$(sed -n '4,$p' "$work/out")"
+check "awk group width=60: no line is wider than 60" "" "$(LC_ALL=C tr -d '\200-\277' < "$work/out" | awk 'length($0) > 60')"
+y70="$(printf '%070d' 0 | tr 0 y)"
+# shellcheck disable=SC2016 # backticks for the Markdown
+printf '| `%s` | Too long | all |\n' "$y70" >> "$work/keys.md"
+LC_ALL=C awk -f "$cheat_awk" -v mode=group -v g=keys -v width=60 -v color=0 "$work/keys.md" > "$work/out"
+check "awk group width=60: a 70-character key with no comma is the only wider line, alone" "$y70" \
+    "$(LC_ALL=C tr -d '\200-\277' < "$work/out" | awk 'length($0) > 60')"
+cat > "$work/intro.md" << 'EOF'
+## Intro
+
+A long intro line that goes on and on, well past the forty columns of this narrow terminal. More: [Intro](reference/i.md)
+
+| Keys / Command | Does | Where |
+| :--- | :--- | :--- |
+| `k` | Short | all |
+EOF
+check "awk group width=40: the intro wraps at spaces" "0|3" "$(LC_ALL=C awk -f "$cheat_awk" -v mode=group -v g=intro -v width=40 "$work/intro.md" |
+    sed -n '2,/^$/p' | awk 'length($0) > 40 { n++ } END { print n + 0 }')|$(LC_ALL=C awk -f "$cheat_awk" -v mode=group -v g=intro -v width=40 "$work/intro.md" | sed -n '2,/^$/p' | grep -c .)"
+check "awk group width=0: one line per entry, unwrapped" 4 \
+    "$(LC_ALL=C awk -f "$cheat_awk" -v mode=group -v g=keys -v width=0 "$work/keys.md" | sed -n '4,$p' | grep -c '')"
+
+# The real cheatsheet at 100 columns: no line is wider, except a key with no ", " that is itself too long.
+LC_ALL=C awk -f "$cheat_awk" -v mode=tsv "$repo/docs/CHEATSHEET.md" | cut -f2 |
+    awk '{ n = split($0, p, ", "); for (i = 1; i <= n; i++) print p[i] }' > "$work/pieces"
+too_wide() { # too_wide WIDTH: lines of $work/out wider than WIDTH that are not a lone key piece
+    LC_ALL=C tr -d '\200-\277' < "$work/pieces" > "$work/pieces.w"
+    LC_ALL=C tr -d '\200-\277' < "$work/out" | LC_ALL=C awk -v w="$1" 'NR == FNR { lone[$0] = 1; next }
+        length($0) > w && !($0 in lone)' "$work/pieces.w" - | grep -c ''
+}
+LC_ALL=C awk -f "$cheat_awk" -v mode=search -v q=workspace -v width=100 -v color=0 "$repo/docs/CHEATSHEET.md" > "$work/out"
+check "real repo: cheat workspace at 100 columns fits" 0 "$(too_wide 100)"
+LC_ALL=C awk -f "$cheat_awk" -v mode=group -v g=tmux -v width=100 -v color=0 "$repo/docs/CHEATSHEET.md" > "$work/out"
+check "real repo: cheat -g tmux at 100 columns fits" 0 "$(too_wide 100)"
 
 # --- groups ---
 cheat -g
@@ -202,13 +278,30 @@ cheat -h
 check "cheat -h: exit 0" 0 "$rc"
 # Each usage line: the option, then two or more spaces and what it does; the synopsis names -g [name].
 check "cheat -h: the synopsis" 1 "$(grep -cF 'usage: cheat [<words>... | -g [name] | -r <name> | -a | -h]' "$work/out")"
-for opt in '' '<words>...' -g '-g <name>' '-r <name>' -a '--check [file]' --check-coverage '--check-pointers <dir>...' -h; do
+for opt in '' '<words>...' '-- <words>...' -g '-g <name>' '-r <name>' -a '--check [file]' --check-coverage \
+    '--check-pointers [dir...]' -h; do
     check "cheat -h lists cheat $opt" 1 "$(sed -n 's/^  //p' "$work/out" | awk -v o="cheat${opt:+ }$opt  " 'index($0, o) == 1' | grep -c '')"
 done
+check "cheat -h: the synopsis names --check-pointers [dir...]" 1 "$(grep -cxF -- '       cheat --check [file] | --check-coverage | --check-pointers [dir...]' "$work/out")"
+check "cheat -h: the -- line shows a search for a flag" 1 "$(grep -cF 'cheat -- --dry-run' "$work/out")"
+cheat -- --dry-run
+check "cheat -- --dry-run: a search, not a usage error" 1 "$rc"
 # --- --check ---
 bad="$repo/tests/fixtures/cheat-bad"
 cheat --check "$fx/docs/CHEATSHEET.md"
 check "--check: the fixture sheet is clean" "0||" "$rc|$(out)|$(err | grep -v '^+')"
+check "--check: the fixture's Shell link title has parentheses" 1 "$(grep -cF 'More: [Shell (helpers)](reference/windows.md)' "$fx/docs/CHEATSHEET.md")"
+check "awk links: a title with parentheses gives the target" "reference/windows.md" \
+    "$(LC_ALL=C awk -f "$cheat_awk" -v mode=links "$fx/docs/CHEATSHEET.md" | sed -n 4p | cut -f2)"
+check "awk ref: a title with parentheses gives the target" "reference/windows.md" \
+    "$(LC_ALL=C awk -f "$cheat_awk" -v mode=ref -v g=shell "$fx/docs/CHEATSHEET.md")"
+# An awk that fails while listing the More links is an error, never a pass.
+awk_stub="$work/awk-stub"
+mkdir -p "$awk_stub"
+printf '#!/bin/sh\ncase "$*" in *mode=links*) exit 2 ;; esac\nexec %s "$@"\n' "$(command -v awk)" > "$awk_stub/awk"
+chmod +x "$awk_stub/awk"
+PATH="$awk_stub:$PATH" cheat --check "$fx/docs/CHEATSHEET.md"
+check "--check: a failing links awk is an error" "1|1" "$rc|$(err | grep -c '^cheat: awk failed')"
 # Each bad file: exit 1, one line, at the faulty line.
 for pair in header:7 cells:9 where:9 br:9 long:9 dup:11 intro:3 link:5; do
     f="${pair%%:*}"
@@ -282,10 +375,23 @@ check "--check-coverage: an ignore line without a reason is reported" "1|1" \
 check "--check-coverage: an empty reason too" 1 "$(grep -c 'cheatsheet-coverage-ignore.txt:4: ignore line needs a reason' "$work/out")"
 cheat --check-coverage x
 check "--check-coverage x: usage error, exit 2" 2 "$rc"
+# Coverage and repo-mode pointers read the repo's own sheet, and a folder that is no dotfiles source is an error.
+CHEATSHEET="$work/long.md" cheat --check-coverage
+check "--check-coverage: reads the repo's sheet, not \$CHEATSHEET" "1|$miss" "$rc|$(out)"
+mkdir -p "$work/empty-repo"
+for r in /nonexistent "$work/empty-repo"; do
+    for m in --check-coverage --check-pointers; do
+        CHEAT_REPO="$r" HOME="$work/empty-home" cheat "$m"
+        check "CHEAT_REPO=$r cheat $m: not a dotfiles source, exit 1" "1|1" \
+            "$rc|$(err | grep -c "^cheat: $r is not a dotfiles source")"
+    done
+done
 
 cheat --check-pointers "$fx/src"
 check "--check-pointers: only the missing section is named" \
     "1|$fx/src/notes.txt:3: cheatsheet \"Gone Section\" names no group or reference heading" "$rc|$(out)"
+check "--check-pointers: a path ending .cheatsheet before quoted words is no pointer" 0 "$(grep -c 'notes.txt:5:' "$work/out")"
+check "--check-pointers: mycheatsheet \"Nope\" is no pointer" 0 "$(grep -c 'Nope' "$work/out")"
 ptr="$work/ptr-repo"
 mkdir -p "$ptr"
 cp -R "$fx/." "$ptr/"
@@ -491,6 +597,16 @@ check "awk pick: Does and Group columns line up across every row" 1 "$(offsets |
 check "awk pick: the row is the search row" "$(cat "$work/out")" \
     "$(LC_ALL=C awk -f "$cheat_awk" -v mode=search -v q='' -v color=0 "$sheet")"
 check "awk pick: never wrapped" 1 "$(LC_ALL=C awk -f "$cheat_awk" -v mode=pick -v width=40 -v color=0 "$work/long.md" | grep -c '')"
+# A 100-character key pushes only its own row: the Keys column is aligned at most 32 wide, and nothing is cut.
+longkey="$(printf '%0100d' 0 | tr 0 x)"
+cp "$sheet" "$work/pick-long.md"
+# shellcheck disable=SC2016 # backticks for the Markdown
+printf '| `%s` | Very long key | all |\n' "$longkey" >> "$work/pick-long.md"
+LC_ALL=C awk -f "$cheat_awk" -v mode=pick -v color=0 "$work/pick-long.md" | cut -f2 > "$work/out"
+check "awk pick: a 100-character key is kept whole, on one line" 1 "$(grep -c "^$longkey  Very long key  " "$work/out")"
+grep -v "^$longkey" "$work/out" > "$work/out.short"
+mv "$work/out.short" "$work/out"
+check "awk pick: the other rows' Does column stays at 35 (Keys at most 32 wide)" "35" "$(offsets | cut -d' ' -f1 | sort -u | tr '\n' ' ' | sed 's/ $//')"
 check "awk pick color=1: the keys coloured, the group field plain" "1|Captures" \
     "$(LC_ALL=C awk -f "$cheat_awk" -v mode=pick -v color=1 "$sheet" | grep -cF $'Captures\t\033[1;36mCaps+X\033[0m')|$(LC_ALL=C awk -f "$cheat_awk" -v mode=pick -v color=1 "$sheet" | sed -n 2p | cut -f1)"
 tty_cheat PATH="$fzf_stub:$PATH" --
@@ -585,8 +701,11 @@ done
 CHEAT_REPO="$repo" "$cheat_script" ocr > "$work/out" 2> /dev/null || true
 check "real repo: cheat ocr has a Caps+X line" 1 "$(grep -c 'Caps+X' "$work/out" | sed 's/^[1-9][0-9]*$/1/')"
 CHEAT_REPO="$repo" "$cheat_script" workspace > "$work/out" 2> /dev/null || true
-check "real repo: cheat workspace has a mac line and an omarchy line" "1|1" \
-    "$(grep -cE '  mac( |$)' "$work/out" | sed 's/^[1-9][0-9]*$/1/')|$(grep -cE '  omarchy( |$)' "$work/out" | sed 's/^[1-9][0-9]*$/1/')"
+check "real repo: cheat workspace has the send-to-desktop rows for mac and omarchy" "1|1" \
+    "$(grep -c '^Ctrl+Option+Cmd+Shift+1–9.*Send.*desktop.*  mac  *Window Keys$' "$work/out")|$(grep -c '^Ctrl+Alt+Super+Shift+1–9.*Send.*desktop.*  omarchy  *Window Keys$' "$work/out")"
+CHEAT_REPO="$repo" "$cheat_script" "ctrl-b k" > "$work/out" 2> /dev/null || true
+check "real repo: cheat \"ctrl-b k\" lists only rows holding that phrase" "yes|0" \
+    "$( [[ "$(lines)" -ge 1 ]] && echo yes)|$(grep -vic 'ctrl-b k' "$work/out")"
 
 echo "$pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

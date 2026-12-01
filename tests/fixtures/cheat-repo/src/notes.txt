@@ -2,3 +2,5 @@ Use cheatsheet "Captures" for screenshots.
 Cheatsheet: "window keys" lists the keys.
 See cheatsheet "Gone Section" for more.
 A placeholder cheatsheet "<group>" is skipped.
+apply "$HOME/.cheatsheet" "$HOME/.local/bin/cheat"
+mycheatsheet "Nope" is a different word.

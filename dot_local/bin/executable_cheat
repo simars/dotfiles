@@ -15,18 +15,21 @@ columns="${COLUMNS:-}"
 usage() {
     cat << 'EOF'
 usage: cheat [<words>... | -g [name] | -r <name> | -a | -h]
-       cheat --check [file] | --check-coverage | --check-pointers <dir>...
+       cheat --check [file] | --check-coverage | --check-pointers [dir...]
 
   cheat                            a picker over every entry (fzf on a terminal),
                                    else the group list
-  cheat <words>...                 entries matching every word, any case
+  cheat <words>...                 entries matching every word, any case; a quoted
+                                   phrase ("ctrl-b k") matches as one
+  cheat -- <words>...              words that start with -, as in cheat -- --dry-run
   cheat -g                         the groups, with entry counts
   cheat -g <name>                  that group (a prefix or part of the name will do)
   cheat -r <name>                  the group's reference page
   cheat -a                         the whole cheatsheet, paged
   cheat --check [file]             check the cheatsheet's format
   cheat --check-coverage           every script and alias has an entry
-  cheat --check-pointers <dir>...  every cheatsheet "<group>" pointer there resolves
+  cheat --check-pointers [dir...]  every cheatsheet "<group>" pointer there (no dir:
+                                   the repo) resolves
   cheat -h                         this help
 
 Every command is printed (+ ...) on stderr before it runs.
@@ -131,6 +134,15 @@ fi
 sheet=""
 if [[ $mode == check ]]; then
     : # --check reads its own file, below
+elif [[ $mode == coverage || ( $mode == pointers && $# -eq 0 ) ]]; then
+    # The repo's own sheet, never $CHEATSHEET or ~/.cheatsheet.md: a wrong CHEAT_REPO must not pass for an empty one.
+    defines=0
+    if [[ -d "$repo/dot_local/bin" || -f "$repo/dot_aliases" || -f "$repo/dot_aliases.tmpl" ]]; then defines=1; fi
+    if [[ ! -f "$repo/docs/CHEATSHEET.md" || $defines == 0 ]]; then
+        echo "cheat: $repo is not a dotfiles source (it needs docs/CHEATSHEET.md, and dot_local/bin or dot_aliases)" >&2
+        exit 1
+    fi
+    sheet="$repo/docs/CHEATSHEET.md"
 elif [[ -n "${CHEATSHEET:-}" ]]; then
     sheet="$CHEATSHEET"
     if [[ ! -f "$sheet" ]]; then
@@ -171,7 +183,7 @@ fi
 
 # check_sheet FILE: lint FILE, its More links resolved against its folder. One FILE:LINE: message per problem.
 check_sheet() {
-    local file="$1" rc=0 line target dir="." problems=0
+    local file="$1" rc=0 line target dir="." problems=0 links
     if [[ ! -f "$file" ]]; then
         echo "cheat: no cheatsheet at $file" >&2
         return 1
@@ -182,13 +194,19 @@ check_sheet() {
     run env LC_ALL=C awk -f "$awk_file" -v mode=check "$file" || rc=$?
     if [[ $rc -gt 1 ]]; then return "$rc"; fi
     if [[ $rc == 1 ]]; then problems=1; fi
+    links="$(run env LC_ALL=C awk -f "$awk_file" -v mode=links "$file")" || {
+        echo "cheat: awk failed on $file while listing its More links" >&2
+        return 1
+    }
     while IFS=$'\t' read -r line target; do
         [[ -n "$line" ]] || continue
         if [[ ! -e "$dir/$target" ]]; then
             echo "$file:$line: More link target $target does not exist (looked at $dir/$target)"
             problems=1
         fi
-    done < <(run env LC_ALL=C awk -f "$awk_file" -v mode=links "$file")
+    done << EOF
+$links
+EOF
     return "$problems"
 }
 
@@ -440,7 +458,8 @@ $files
 EOF
     if [[ ${#list[@]} -eq 0 ]]; then return 0; fi
     grc=0
-    hit="$(run grep -H -n -o -i -E 'cheatsheet:? *"[^"<]+"' "${list[@]}")" || grc=$?
+    # The word alone (not .cheatsheet or mycheatsheet), then a quoted name that starts with no space or <.
+    hit="$(run grep -H -n -o -i -E '(^|[^A-Za-z0-9_./-])cheatsheet:? *"[^" <][^"<]*"' "${list[@]}")" || grc=$?
     if [[ $grc -gt 1 ]]; then
         echo "cheat: grep failed (status $grc) while looking for pointers" >&2
         return 1
@@ -451,6 +470,10 @@ EOF
         rest="${where#*:}"
         line="${rest%%:*}"
         text="${rest#*:}"
+        case "$text" in
+            [Cc][Hh][Ee][Ee][Tt][Ss][Hh][Ee][Ee][Tt]*) ;;
+            *) text="${text#?}" ;; # the character before the word
+        esac
         x="${text#*\"}"
         x="${x%\"}"
         found=0
@@ -594,9 +617,11 @@ case "$mode" in
             -v width="$width" "$sheet"
         ;;
     search)
+        # One term per argument, joined by \037, so a quoted phrase stays one term (the printed q shows $'\037').
         words="$*"
+        terms="$(IFS=$'\037'; printf '%s' "$*")"
         rc=0
-        run env LC_ALL=C awk -f "$awk_file" -v mode=search -v q="$(awk_value "$words")" -v color="$color" \
+        run env LC_ALL=C awk -f "$awk_file" -v mode=search -v q="$(awk_value "$terms")" -v color="$color" \
             -v width="$width" "$sheet" || rc=$?
         if [[ $rc == 1 ]]; then echo "No entries match \"$words\"" >&2; fi
         exit "$rc"

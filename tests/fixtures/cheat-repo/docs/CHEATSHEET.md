@@ -32,7 +32,7 @@ Bring back a lost window. More: [Window keys](reference/windows.md)
 
 ## Shell
 
-Everyday shell helpers. More: [Window keys](reference/windows.md)
+Everyday shell helpers. More: [Shell (helpers)](reference/windows.md)
 
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |

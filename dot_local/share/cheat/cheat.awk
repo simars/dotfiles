@@ -5,11 +5,14 @@
 #
 #   tsv     one line per entry: group<TAB>keys<TAB>does<TAB>where
 #   pick    one line per entry for the fzf picker: group<TAB>the row as search shows it (KEYS  DOES  WHERE  GROUP,
-#           aligned, coloured with color=1, never wrapped)
-#   search  the entries holding every word of q (any case) in group, keys, does or where: KEYS  DOES  WHERE  GROUP.
-#           Exit 1, printing nothing, when none do
+#           aligned, coloured with color=1, never wrapped; the Keys column is aligned at most 32 wide, so a longer key
+#           pushes only its own row, and is never cut)
+#   search  the entries holding every term of q (any case) in group, keys, does or where: KEYS  DOES  WHERE  GROUP.
+#           q's terms are separated by \037 (the script passes one per argument), so a term may be a phrase with
+#           spaces. Exit 1, printing nothing, when none do
 #   groups  `Name (N)` per group, in file order
-#   group   group g: its name, its intro (More: cheat -r <name>), a blank line, its rows (KEYS  DOES  WHERE)
+#   group   group g: its name, its intro (More: cheat -r <name>; wrapped at spaces with width > 0), a blank line,
+#           its rows (KEYS  DOES  WHERE)
 #   ref     group g's More link target, as written (reference/captures.md)
 #   check   lint the format: one `FILE:LINE: message` per problem, `FILE:LINE: warning: message` for a long Does
 #           (> 80 characters; > 100 is an error). Exit 1 on any error. Checks every group after the first `## `:
@@ -20,8 +23,11 @@
 #
 # g matches any case: the exact name, else the one name it starts, else the one name holding it; exit 2 when several
 # do (Ambiguous group), 1 when none does. Words and names are plain text, never regular expressions.
-# color=1: keys bold cyan, Where and Group dim, group names bold. width > 0 wraps DOES under its own column to fit,
-# but never narrower than 30 characters. Widths count characters: bytes less UTF-8 continuation bytes.
+# color=1: keys bold cyan, Where and Group dim, group names bold. width > 0 (search and group) wraps DOES under its own
+# column to fit, but never narrower than 30 characters, and caps the Keys column at 35% of the width (at least 16, less
+# when DOES would get under 30): a longer key wraps at its ", " separators, Does, Where and Group staying on its first
+# line, and a piece with no ", " that is still too wide gets a line of its own, the columns starting on the next. With
+# width 0 (piped) every entry is one line. Widths count characters: bytes less UTF-8 continuation bytes.
 # Portable: gawk, mawk and BSD awk, always run as LC_ALL=C (bytes).
 
 function trim(s) {
@@ -96,9 +102,33 @@ function wrap(s, w, part,   words, k, i, m, line) {
     return m
 }
 
+# Splits the key s into part[1..N] of at most w characters at its ", " separators, each but the last keeping its comma.
+# A piece wider than w on its own stays whole. Returns N.
+function keywrap(s, w, part,   pieces, k, i, m, line, next_line) {
+    split("", part)
+    if (dw(s) <= w) {
+        part[1] = s
+        return 1
+    }
+    k = split(s, pieces, ", ")
+    m = 0
+    line = pieces[1]
+    for (i = 2; i <= k; i++) {
+        next_line = line ", " pieces[i]
+        if (dw(next_line) + (i < k ? 1 : 0) > w) {
+            part[++m] = line ","
+            line = pieces[i]
+        } else {
+            line = next_line
+        }
+    }
+    part[++m] = line
+    return m
+}
+
 # Prints the entries list[1..m] as aligned columns, with the GROUP column when withgroup is 1. In pick mode each row
-# follows its group name and a tab, and is never wrapped.
-function show(list, m, withgroup,   i, e, kw, doesw, ww, gw, avail, part, np, j, line) {
+# follows its group name and a tab, and is never wrapped. See the header for the widths.
+function show(list, m, withgroup,   i, e, kw, doesw, ww, gw, avail, cap, room, part, np, kpart, nk, j, d, first, k, line, fit) {
     kw = doesw = ww = gw = 0
     for (i = 1; i <= m; i++) {
         e = list[i]
@@ -107,7 +137,14 @@ function show(list, m, withgroup,   i, e, kw, doesw, ww, gw, avail, part, np, j,
         if (dw(ewhere[e]) > ww) ww = dw(ewhere[e])
         if (dw(gname[egroup[e]]) > gw) gw = dw(gname[egroup[e]])
     }
-    if (width > 0 && mode != "pick") {
+    fit = (width > 0 && mode != "pick")
+    if (mode == "pick" && kw > 32) kw = 32
+    if (fit) {
+        cap = int(width * 0.35)
+        room = width - 2 - (2 + ww) - (withgroup ? 2 + gw : 0) - 30
+        if (room < cap) cap = room
+        if (cap < 16) cap = 16
+        if (kw > cap) kw = cap
         avail = width - (kw + 2) - (2 + ww) - (withgroup ? 2 + gw : 0)
         if (avail < 30) avail = 30
         if (avail < doesw) doesw = avail
@@ -115,12 +152,31 @@ function show(list, m, withgroup,   i, e, kw, doesw, ww, gw, avail, part, np, j,
     for (i = 1; i <= m; i++) {
         e = list[i]
         np = wrap(edoes[e], doesw, part)
-        line = paint(KEY, ekeys[e]) spaces(kw - dw(ekeys[e])) "  " part[1] spaces(doesw - dw(part[1])) "  " paint(DIM, ewhere[e])
-        if (withgroup) line = line spaces(ww - dw(ewhere[e])) "  " paint(DIM, gname[egroup[e]])
-        sub(/ +$/, "", line)
-        if (mode == "pick") line = gname[egroup[e]] "\t" line
-        print line
-        for (j = 2; j <= np; j++) print spaces(kw + 2) part[j]
+        if (fit) nk = keywrap(ekeys[e], kw, kpart)
+        else {
+            nk = 1
+            kpart[1] = ekeys[e]
+        }
+        # Line by line: a key piece (if any left) and a Does piece (if any left); Where and Group on the first.
+        j = d = first = 1
+        while (first || j <= nk || d <= np) {
+            k = (j <= nk) ? kpart[j] : ""
+            j++
+            if (fit && dw(k) > kw) {
+                print paint(KEY, k)
+                continue
+            }
+            line = paint(KEY, k) spaces(kw - dw(k)) "  "
+            if (first) {
+                line = line part[1] spaces(doesw - dw(part[1])) "  " paint(DIM, ewhere[e])
+                if (withgroup) line = line spaces(ww - dw(ewhere[e])) "  " paint(DIM, gname[egroup[e]])
+                first = 0
+            } else if (d <= np) line = line part[d]
+            d++
+            sub(/ +$/, "", line)
+            if (mode == "pick") line = gname[egroup[e]] "\t" line
+            print line
+        }
     }
 }
 
@@ -163,8 +219,14 @@ function do_keys(   e) {
     for (e = 1; e <= nentries; e++) print erkeys[e]
 }
 
-function do_search(   words, nw, e, w, hay, list, m) {
-    nw = split(tolower(q), words, " ")
+# Each \037-separated term of q, trimmed, must be in the entry (blank terms are skipped).
+function do_search(   terms, nt, words, nw, t, e, w, hay, list, m) {
+    nt = split(tolower(q), terms, "\037")
+    nw = 0
+    for (t = 1; t <= nt; t++) {
+        terms[t] = trim(terms[t])
+        if (terms[t] != "") words[++nw] = terms[t]
+    }
     m = 0
     for (e = 1; e <= nentries; e++) {
         hay = tolower(gname[egroup[e]] " " ekeys[e] " " edoes[e] " " ewhere[e])
@@ -180,7 +242,7 @@ function do_groups(   x) {
 }
 
 # The intro's `More: [title](link)` becomes `More: cheat -r <name>`, quoted when the name needs it.
-function do_group(   x, intro, at, ref, e, list, m) {
+function do_group(   x, intro, at, ref, e, list, m, part, n, i) {
     x = resolve(g)
     intro = gintro[x]
     at = index(intro, "More: [")
@@ -190,25 +252,35 @@ function do_group(   x, intro, at, ref, e, list, m) {
         intro = substr(intro, 1, at - 1) "More: cheat -r " ref
     }
     print paint(BOLD, gname[x])
-    if (intro != "") print intro
+    if (intro != "" && width > 0) {
+        n = wrap(intro, width, part)
+        for (i = 1; i <= n; i++) print part[i]
+    } else if (intro != "") print intro
     print ""
     m = 0
     for (e = 1; e <= nentries; e++) if (egroup[e] == x) list[++m] = e
     show(list, m, 0)
 }
 
-function do_ref(   x, rest, at) {
-    x = resolve(g)
-    at = index(gintro[x], "More: [")
-    rest = at ? substr(gintro[x], at) : ""
+# The target of the `More: [title](target)` in s, or "" when there is none. Found from "](", so a title may hold
+# parentheses ([Runtimes (mise)]).
+function more_target(s,   at, rest) {
+    at = index(s, "More: [")
+    rest = at ? substr(s, at) : ""
     at = index(rest, "](")
     rest = at ? substr(rest, at + 2) : ""
     at = index(rest, ")")
-    if (!at) {
+    return at ? substr(rest, 1, at - 1) : ""
+}
+
+function do_ref(   x, target) {
+    x = resolve(g)
+    target = more_target(gintro[x])
+    if (target == "") {
         print "Group \"" gname[x] "\" has no More link" > "/dev/stderr"
         exit 1
     }
-    print substr(rest, 1, at - 1)
+    print target
 }
 
 function problem(msg) {
@@ -227,7 +299,7 @@ function no_intro() {
 }
 
 # Lints one line (mode check) or lists its More link (mode links); see the header.
-function lint(line,   k, cells, where, w, nw, bad, does, target, rest) {
+function lint(line,   k, cells, where, w, nw, bad, does, target) {
     if (line ~ /^## /) {
         no_intro()
         cur = trim(substr(line, 4))
@@ -249,17 +321,9 @@ function lint(line,   k, cells, where, w, nw, bad, does, target, rest) {
                 nerr++
             }
         } else if (match(line, /More: \[[^]]+\]\([^)]+\)[ \t]*$/)) {
-            if (mode == "links") {
-                rest = substr(line, RSTART)
-                sub(/^[^(]*\(/, "", rest)
-                sub(/\).*$/, "", rest)
-                print FNR "\t" rest
-            } else {
-                rest = substr(line, RSTART)
-                sub(/^[^(]*\(/, "", rest)
-                sub(/\).*$/, "", rest)
-                if (rest !~ /^reference\/[^\/]+\.md$/) problem("More link must be reference/<topic>.md, not " rest)
-            }
+            target = more_target(substr(line, RSTART))
+            if (mode == "links") print FNR "\t" target
+            else if (target !~ /^reference\/[^\/]+\.md$/) problem("More link must be reference/<topic>.md, not " target)
         } else if (mode == "check") problem("intro line must end with More: [title](reference/topic.md)")
         return
     }
