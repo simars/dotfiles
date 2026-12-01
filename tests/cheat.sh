@@ -11,7 +11,7 @@
 set -u
 
 cd "$(dirname "$0")/.." || exit 1
-repo="$PWD"
+repo="$(pwd -P)" # physical: cheat reports paths with links resolved (macOS /var is /private/var)
 fx="$repo/tests/fixtures/cheat-repo"
 cheat_script="$repo/dot_local/bin/executable_cheat"
 cheat_awk="$repo/dot_local/share/cheat/cheat.awk"
@@ -21,6 +21,8 @@ unset CHEATSHEET CHEAT_REPO CHEAT_AWK CHEAT_NESTED NO_COLOR COLUMNS
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/cheat-tests.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
+# Physical too: on macOS $TMPDIR is under /var, a link to /private/var.
+work="$(cd "$work" && pwd -P)"
 
 pass=0
 fail=0
