@@ -203,10 +203,41 @@ check "cheat -h: the synopsis" 1 "$(grep -cF 'usage: cheat [<words>... | -g [nam
 for opt in '' '<words>...' -g '-g <name>' '-r <name>' -a '--check [file]' --check-coverage '--check-pointers <dir>...' -h; do
     check "cheat -h lists cheat $opt" 1 "$(sed -n 's/^  //p' "$work/out" | awk -v o="cheat${opt:+ }$opt  " 'index($0, o) == 1' | grep -c '')"
 done
-for opt in -r -a --check --check-coverage --check-pointers; do
+for opt in -r -a --check-coverage --check-pointers; do
     cheat "$opt" x
     check "cheat $opt: not implemented yet, exit 2" "2|cheat: $opt not implemented yet" "$rc|$(err)"
 done
+# --- --check ---
+bad="$repo/tests/fixtures/cheat-bad"
+cheat --check "$fx/docs/CHEATSHEET.md"
+check "--check: the fixture sheet is clean" "0||" "$rc|$(out)|$(err | grep -v '^+')"
+# Each bad file: exit 1, one line, at the faulty line.
+for pair in header:7 cells:9 where:9 br:9 long:9 dup:11 intro:3 link:5; do
+    f="${pair%%:*}"
+    cheat --check "$bad/$f.md"
+    check "--check $f: exit 1, one problem, at line ${pair#*:}" "1|1|$bad/$f.md:${pair#*:}: " "$rc|$(lines)|$(out | sed -n 's/^\(.*\.md:[0-9]*: \).*/\1/p')"
+done
+cheat --check "$bad/warn.md"
+check "--check: an 85-character Does only warns" "0|1|1" "$rc|$(lines)|$(grep -c ':9: warning: ' "$work/out")"
+cheat --check "$bad/nonexistent.md"
+check "--check: a missing file is exit 1" "1|cheat: no cheatsheet at $bad/nonexistent.md" "$rc|$(err | grep -v '^+')"
+cheat --check a b
+check "--check a b: usage error, exit 2" 2 "$rc"
+
+# Repo mode: the fixture repo is clean; a file:/// link counts, except under docs/superpowers.
+repo_copy="$work/check-repo"
+mkdir -p "$repo_copy"
+cp -R "$fx/." "$repo_copy/"
+CHEAT_REPO="$repo_copy" cheat --check
+check "--check (repo): the fixture repo is clean" "0|0" "$rc|$(lines)"
+mkdir -p "$repo_copy/docs/superpowers"
+printf 'see file:///Users/x/notes\n' > "$repo_copy/docs/superpowers/plan.md"
+CHEAT_REPO="$repo_copy" cheat --check
+check "--check (repo): file:/// under docs/superpowers is fine" "0|0" "$rc|$(lines)"
+printf 'More text\nsee file:///Users/x/notes\n' >> "$repo_copy/docs/reference/captures.md"
+CHEAT_REPO="$repo_copy" cheat --check
+check "--check (repo): a file:/// link names its file and line" "1|$repo_copy/docs/reference/captures.md:9: file:/// link" "$rc|$(out)"
+
 cheat -z
 check "cheat -z: usage error, exit 2" "2|0" "$rc|$(out | grep -c '')"
 check "cheat -z: usage on stderr" 1 "$(grep -c '^usage: cheat' "$work/err")"

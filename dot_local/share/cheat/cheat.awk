@@ -9,6 +9,11 @@
 #   groups  `Name (N)` per group, in file order
 #   group   group g: its name, its intro (More: cheat -r <name>), a blank line, its rows (KEYS  DOES  WHERE)
 #   ref     group g's More link target, as written (reference/captures.md)
+#   check   lint the format: one `FILE:LINE: message` per problem, `FILE:LINE: warning: message` for a long Does
+#           (> 80 characters; > 100 is an error). Exit 1 on any error. Checks every group after the first `## `:
+#           an intro line ending `More: [title](reference/topic.md)`, the exact table header, three cells per row,
+#           Where words, no <br>, unique group names. Whether the link target exists is for the caller: links
+#   links   `LINE<TAB>target` per More link, for that check
 #
 # g matches any case: the exact name, else the one name it starts, else the one name holding it; exit 2 when several
 # do (Ambiguous group), 1 when none does. Words and names are plain text, never regular expressions.
@@ -189,6 +194,87 @@ function do_ref(   x, rest, at) {
     print substr(rest, 1, at - 1)
 }
 
+function problem(msg) {
+    print FILENAME ":" FNR ": " msg
+    nerr++
+}
+
+# A group's intro line is missing: reported at its heading.
+function no_intro() {
+    if (!want_intro) return
+    if (mode == "check") {
+        print FILENAME ":" intro_at ": group \"" cur "\" has no intro line ending More: [title](reference/topic.md)"
+        nerr++
+    }
+    want_intro = 0
+}
+
+# Lints one line (mode check) or lists its More link (mode links); see the header.
+function lint(line,   k, cells, where, w, nw, bad, does, target, rest) {
+    if (line ~ /^## /) {
+        no_intro()
+        cur = trim(substr(line, 4))
+        if (cur in seen && mode == "check") problem("duplicate group \"" cur "\" (first at line " seen[cur] ")")
+        else seen[cur] = FNR
+        ingroup = 1
+        want_intro = 1
+        intro_at = FNR
+        tbl = 0
+        return
+    }
+    if (!ingroup) return
+    if (mode == "check" && tolower(line) ~ /<br/) problem("<br> in a table cell or line")
+    if (want_intro && line !~ /^[ \t]*$/) {
+        want_intro = 0
+        if (line ~ /^[|#]/) {
+            if (mode == "check") {
+                print FILENAME ":" intro_at ": group \"" cur "\" has no intro line ending More: [title](reference/topic.md)"
+                nerr++
+            }
+        } else if (match(line, /More: \[[^]]+\]\([^)]+\)[ \t]*$/)) {
+            if (mode == "links") {
+                rest = substr(line, RSTART)
+                sub(/^[^(]*\(/, "", rest)
+                sub(/\).*$/, "", rest)
+                print FNR "\t" rest
+            } else {
+                rest = substr(line, RSTART)
+                sub(/^[^(]*\(/, "", rest)
+                sub(/\).*$/, "", rest)
+                if (rest !~ /^reference\/[^\/]+\.md$/) problem("More link must be reference/<topic>.md, not " rest)
+            }
+        } else if (mode == "check") problem("intro line must end with More: [title](reference/topic.md)")
+        return
+    }
+    if (mode != "check") return
+    if (line !~ /^\|/) { tbl = 0; return }
+    if (!tbl) {
+        if (line ~ /^\|[ :|-]*$/ && index(line, "-")) { tbl = 1; return }
+        sub(/[ \t]+$/, "", line)
+        if (line != "| Keys / Command | Does | Where |") problem("table header must be exactly | Keys / Command | Does | Where |")
+        return
+    }
+    gsub(/\\\|/, "\001", line)
+    sub(/^\|/, "", line)
+    sub(/\|[ \t]*$/, "", line)
+    k = split(line, cells, "|")
+    if (k != 3) {
+        problem("row has " k " cells, expected 3")
+        return
+    }
+    where = cell(cells[3])
+    nw = split(where, w, " · ")
+    bad = (where == "")
+    for (k = 1; k <= nw; k++)
+        if (w[k] != "mac" && w[k] != "omarchy" && w[k] != "linux" && w[k] != "all") bad = 1
+    if (bad) problem("Where must be mac, omarchy, linux or all, joined by ' · ', not \"" where "\"")
+    does = dw(cell(cells[2]))
+    if (does > 100) problem("Does is " does " characters, over 100")
+    else if (does > 80) {
+        print FILENAME ":" FNR ": warning: Does is " does " characters, over 80"
+    }
+}
+
 BEGIN {
     KEY = "\033[1;36m"
     DIM = "\033[2m"
@@ -197,10 +283,13 @@ BEGIN {
     width += 0
     ngroups = nentries = 0
     fence = intable = 0
+    nerr = ingroup = want_intro = tbl = 0
 }
 
 /^```/ { fence = !fence; next }
 fence { next }
+
+mode == "check" || mode == "links" { lint($0) }
 
 /^## / {
     gname[++ngroups] = trim(substr($0, 4))
@@ -232,6 +321,11 @@ END {
     else if (mode == "groups") do_groups()
     else if (mode == "group") do_group()
     else if (mode == "ref") do_ref()
+    else if (mode == "check") {
+        no_intro()
+        exit (nerr > 0)
+    }
+    else if (mode == "links") no_intro()
     else {
         print "cheat.awk: unknown mode \"" mode "\"" > "/dev/stderr"
         exit 2

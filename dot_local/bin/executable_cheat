@@ -62,7 +62,12 @@ case "${1:-}" in
         if [[ $# -gt 2 ]]; then usage >&2; exit 2; fi
         if [[ $# -eq 2 ]]; then mode=group; name="$2"; else mode=groups; fi
         ;;
-    -r | -a | --check | --check-coverage | --check-pointers)
+    --check)
+        if [[ $# -gt 2 ]]; then usage >&2; exit 2; fi
+        mode=check
+        name="${2:-}"
+        ;;
+    -r | -a | --check-coverage | --check-pointers)
         echo "cheat: $1 not implemented yet" >&2
         exit 2
         ;;
@@ -72,7 +77,10 @@ esac
 
 # The source: $CHEATSHEET, else the chezmoi source's copy, else the applied ~/.cheatsheet.md.
 repo="${CHEAT_REPO:-$HOME/.local/share/chezmoi}"
-if [[ -n "${CHEATSHEET:-}" ]]; then
+sheet=""
+if [[ $mode == check ]]; then
+    : # --check reads its own file, below
+elif [[ -n "${CHEATSHEET:-}" ]]; then
     sheet="$CHEATSHEET"
     if [[ ! -f "$sheet" ]]; then
         echo "cheat: no cheatsheet at $sheet" >&2
@@ -110,7 +118,57 @@ elif [[ -t 1 ]] && command -v tput > /dev/null 2>&1; then
 fi
 [[ "$width" =~ ^[0-9]+$ ]] || width=0
 
+# check_sheet FILE: lint FILE, its More links resolved against its folder. One FILE:LINE: message per problem.
+check_sheet() {
+    local file="$1" rc=0 line target dir="." problems=0
+    if [[ ! -f "$file" ]]; then
+        echo "cheat: no cheatsheet at $file" >&2
+        return 1
+    fi
+    case "$file" in
+        */*) dir="${file%/*}" ;;
+    esac
+    run env LC_ALL=C awk -f "$awk_file" -v mode=check "$file" || rc=$?
+    if [[ $rc -gt 1 ]]; then return "$rc"; fi
+    if [[ $rc == 1 ]]; then problems=1; fi
+    while IFS=$'\t' read -r line target; do
+        [[ -n "$line" ]] || continue
+        if [[ ! -e "$dir/$target" ]]; then
+            echo "$file:$line: More link target $target does not exist (looked at $dir/$target)"
+            problems=1
+        fi
+    done < <(run env LC_ALL=C awk -f "$awk_file" -v mode=links "$file")
+    return "$problems"
+}
+
+# check_file_links: a file:/// link in docs (not docs/superpowers), AGENTS.md, .agents or dot_agents is an error.
+check_file_links() {
+    local where hit rest bad=0
+    local -a found=()
+    for where in "$repo/docs" "$repo/AGENTS.md" "$repo/.agents" "$repo/dot_agents"; do
+        if [[ -e "$where" ]]; then found+=("$where"); fi
+    done
+    if [[ ${#found[@]} -eq 0 ]]; then return 0; fi
+    while IFS= read -r hit; do
+        [[ -n "$hit" ]] || continue
+        rest="${hit#*:}"
+        echo "${hit%%:*}:${rest%%:*}: file:/// link"
+        bad=1
+    done < <(run grep -rn --exclude-dir=superpowers 'file:///' "${found[@]}" || true)
+    return "$bad"
+}
+
 case "$mode" in
+    check)
+        rc=0
+        if [[ -n "$name" ]]; then
+            check_sheet "$name" || rc=$?
+        else
+            check_sheet "$repo/docs/CHEATSHEET.md" || rc=$?
+            check_file_links || rc=1
+        fi
+        exit "$rc"
+        ;;
     groups)
         run env LC_ALL=C awk -f "$awk_file" -v mode=groups -v color="$color" "$sheet"
         ;;
