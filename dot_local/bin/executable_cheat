@@ -26,7 +26,7 @@ usage: cheat [<words>... | -g [name] | -r <name> | -a | -h]
   cheat -a                         the whole cheatsheet, paged
   cheat --check [file]             check the cheatsheet's format
   cheat --check-coverage           every script and alias has an entry
-  cheat --check-pointers <dir>...  every cheatsheet "Group" pointer there resolves
+  cheat --check-pointers <dir>...  every cheatsheet "<group>" pointer there resolves
   cheat -h                         this help
 
 Every command is printed (+ ...) on stderr before it runs.
@@ -67,7 +67,15 @@ case "${1:-}" in
         mode=check
         name="${2:-}"
         ;;
-    -r | -a | --check-coverage | --check-pointers)
+    --check-coverage)
+        if [[ $# -gt 1 ]]; then usage >&2; exit 2; fi
+        mode=coverage
+        ;;
+    --check-pointers)
+        mode=pointers
+        shift
+        ;;
+    -r | -a)
         echo "cheat: $1 not implemented yet" >&2
         exit 2
         ;;
@@ -176,7 +184,216 @@ EOF
     return "$bad"
 }
 
+# lower_eq A B: A equals B, any case.
+lower_eq() {
+    local r=1
+    shopt -s nocasematch
+    if [[ "$1" == "$2" ]]; then r=0; fi
+    shopt -u nocasematch
+    return "$r"
+}
+
+# check_coverage: every command the repo defines has an entry in the cheatsheet, or an ignore line with a reason.
+check_coverage() {
+    local nl=$'\n' ign="docs/cheatsheet-coverage-ignore.txt" bin="$repo/dot_local/bin"
+    local defs="" doc="" ignored="" seen="" bad=0 f base n src span rest keys lineno text trimmed ign_name ign_reason
+    local found sedprog
+
+    # Defined: scripts in dot_local/bin and functions and aliases in dot_aliases, as "name<TAB>source".
+    if [[ -d "$bin" ]]; then
+        found="$(run find "$bin" -type f)" || {
+            echo "cheat: find failed" >&2
+            return 1
+        }
+        while IFS= read -r f; do
+            [[ -n "$f" ]] || continue
+            base="${f##*/}"
+            case "$base" in
+                executable_*) n="${base#executable_}"; n="${n%.tmpl}" ;;
+                symlink_*) n="${base#symlink_}" ;;
+                *) continue ;;
+            esac
+            defs="$defs$n"$'\t'"dot_local/bin/$base$nl"
+        done << EOF
+$found
+EOF
+    fi
+    sedprog='s/^[[:space:]]*alias[[:space:]]+([^=[:space:]]+)=.*/\1/p;t
+s/^[[:space:]]*function[[:space:]]+([A-Za-z0-9_.:-]+).*/\1/p;t
+s/^[[:space:]]*([A-Za-z0-9_.:-]+)[[:space:]]*\(\).*/\1/p'
+    for src in dot_aliases dot_aliases.tmpl; do
+        [[ -f "$repo/$src" ]] || continue
+        found="$(run sed -n -E -e "$sedprog" "$repo/$src")" || {
+            echo "cheat: sed failed on $repo/$src" >&2
+            return 1
+        }
+        while IFS= read -r n; do
+            [[ -n "$n" ]] || continue
+            defs="$defs$n"$'\t'"$src$nl"
+        done << EOF
+$found
+EOF
+    done
+
+    # Documented: the first word of every backticked span in a KEYS cell, from the raw Markdown.
+    keys="$(run env LC_ALL=C awk -f "$awk_file" -v mode=keys "$sheet")" || {
+        echo "cheat: awk failed on $sheet" >&2
+        return 1
+    }
+    while IFS= read -r rest; do
+        while [[ "$rest" == *'`'* ]]; do
+            rest="${rest#*'`'}"
+            span="${rest%%'`'*}"
+            if [[ "$rest" == *'`'* ]]; then rest="${rest#*'`'}"; else rest=""; fi
+            span="${span#"${span%%[![:space:]]*}"}"
+            doc="$doc${span%%[[:space:]]*}$nl"
+        done
+    done << EOF
+$keys
+EOF
+
+    # Ignored: name  # reason, one per line. A line without a reason is an error, and so is a name defined nowhere.
+    if [[ -f "$repo/$ign" ]]; then
+        lineno=0
+        while IFS= read -r text || [[ -n "$text" ]]; do
+            lineno=$((lineno + 1))
+            trimmed="${text#"${text%%[![:space:]]*}"}"
+            if [[ -z "$trimmed" || "$trimmed" == '#'* ]]; then continue; fi
+            ign_name="${trimmed%%[[:space:]]*}"
+            ign_reason=""
+            if [[ "$trimmed" == *'#'* ]]; then
+                ign_reason="${trimmed#*'#'}"
+                ign_reason="${ign_reason#"${ign_reason%%[![:space:]]*}"}"
+            fi
+            if [[ -z "$ign_reason" || "$ign_name" == *'#'* ]]; then
+                echo "$ign:$lineno: ignore line needs a reason: name  # reason"
+                bad=1
+                continue
+            fi
+            ignored="$ignored$ign_name$nl"
+            case "$nl$defs" in
+                *"$nl$ign_name"$'\t'*) ;;
+                *)
+                    echo "ignored but not defined: $ign_name ($ign:$lineno)"
+                    bad=1
+                    ;;
+            esac
+        done < "$repo/$ign"
+    fi
+
+    while IFS=$'\t' read -r n src; do
+        [[ -n "$n" ]] || continue
+        case "$nl$seen" in *"$nl$n$nl"*) continue ;; esac
+        seen="$seen$n$nl"
+        case "$nl$doc" in *"$nl$n$nl"*) continue ;; esac
+        case "$nl$ignored" in *"$nl$n$nl"*) continue ;; esac
+        echo "not in the cheatsheet: $n ($src): add an entry, or list it in $ign with a reason"
+        bad=1
+    done << EOF
+$defs
+EOF
+    return "$bad"
+}
+
+# check_pointers [DIR...]: every cheatsheet "Group" pointer in the files under the DIRs names a group or a heading in
+# docs/reference. No DIR means the repo, without its tests.
+check_pointers() {
+    local nl=$'\n' where files hit grc=0 bad=0 f rest line text x known h found
+    local -a dirs=() list=() prune=()
+    if [[ $# -gt 0 ]]; then
+        dirs=("$@")
+    else
+        dirs=("$repo")
+        prune=(-o -path "$repo/tests")
+    fi
+    for where in "${dirs[@]}"; do
+        if [[ ! -d "$where" ]]; then
+            echo "cheat: no such folder $where" >&2
+            return 1
+        fi
+    done
+
+    # What a pointer may name: the groups, and the #, ## and ### headings of the reference pages.
+    known="$(run env LC_ALL=C awk -f "$awk_file" -v mode=groups "$sheet")" || {
+        echo "cheat: awk failed on $sheet" >&2
+        return 1
+    }
+    known="$(while IFS= read -r h; do printf '%s\n' "${h% (*}"; done << EOF
+$known
+EOF
+)"
+    if [[ -d "$repo/docs/reference" ]]; then
+        files="$(run find "$repo/docs/reference" -type f -name '*.md')" || {
+            echo "cheat: find failed" >&2
+            return 1
+        }
+        while IFS= read -r f; do
+            if [[ -n "$f" ]]; then list+=("$f"); fi
+        done << EOF
+$files
+EOF
+        if [[ ${#list[@]} -gt 0 ]]; then
+            hit="$(run grep -h -E '^#{1,3} ' "${list[@]}")" || grc=$?
+            if [[ $grc -gt 1 ]]; then
+                echo "cheat: grep failed (status $grc) while reading reference headings" >&2
+                return 1
+            fi
+            while IFS= read -r h; do
+                [[ -n "$h" ]] || continue
+                h="${h#*# }"
+                h="${h#\# }"
+                h="${h%"${h##*[![:space:]]}"}"
+                known="$known$nl$h"
+            done << EOF
+$hit
+EOF
+        fi
+    fi
+
+    files="$(run find "${dirs[@]}" \( -path "$repo/docs/superpowers" -o -name .git ${prune[@]+"${prune[@]}"} \) -prune -o -type f -print)" || {
+        echo "cheat: find failed" >&2
+        return 1
+    }
+    list=()
+    while IFS= read -r f; do
+        if [[ -n "$f" ]]; then list+=("$f"); fi
+    done << EOF
+$files
+EOF
+    if [[ ${#list[@]} -eq 0 ]]; then return 0; fi
+    grc=0
+    hit="$(run grep -H -n -o -i -E 'cheatsheet:? *"[^"<]+"' "${list[@]}")" || grc=$?
+    if [[ $grc -gt 1 ]]; then
+        echo "cheat: grep failed (status $grc) while looking for pointers" >&2
+        return 1
+    fi
+    while IFS= read -r where; do
+        [[ -n "$where" ]] || continue
+        f="${where%%:*}"
+        rest="${where#*:}"
+        line="${rest%%:*}"
+        text="${rest#*:}"
+        x="${text#*\"}"
+        x="${x%\"}"
+        found=0
+        while IFS= read -r h; do
+            if lower_eq "$x" "$h"; then found=1; break; fi
+        done << EOF
+$known
+EOF
+        if [[ $found == 0 ]]; then
+            echo "$f:$line: cheatsheet \"$x\" names no group or reference heading"
+            bad=1
+        fi
+    done << EOF
+$hit
+EOF
+    return "$bad"
+}
+
 case "$mode" in
+    coverage) check_coverage ;;
+    pointers) check_pointers "$@" ;;
     check)
         rc=0
         if [[ -n "$name" ]]; then

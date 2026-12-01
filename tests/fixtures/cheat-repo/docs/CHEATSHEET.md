@@ -1,6 +1,6 @@
 # Cheatsheet (test fixture)
 
-A small cheatsheet for tests/cheat.sh: three groups, one a prefix of another's name.
+A small cheatsheet for tests/cheat.sh: four groups, one a prefix of another's name.
 
 ## Captures
 
@@ -29,3 +29,14 @@ Bring back a lost window. More: [Window keys](reference/windows.md)
 | Keys / Command | Does | Where |
 | :--- | :--- | :--- |
 | `Caps+U` | Window rescue | mac · omarchy |
+
+## Shell
+
+Everyday shell helpers. More: [Window keys](reference/windows.md)
+
+| Keys / Command | Does | Where |
+| :--- | :--- | :--- |
+| `ll` | Long directory listing | all |
+| `wr` | Run a command and report back | all |
+| `screen-text` | Read the words on the screen | all |
+| `cheatsheet` | Find an entry in this sheet | all |

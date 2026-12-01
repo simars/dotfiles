@@ -1,0 +1,11 @@
+alias ll='ls -l'
+alias undocumented='true'
+  wr() {
+    echo wr
+  }
+function helper() {
+  echo helper
+}
+__echo_cmd() {
+  echo "$@"
+}

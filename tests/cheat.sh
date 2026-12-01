@@ -131,11 +131,13 @@ check "awk search width=40: nothing is lost in the wrap" "$long" \
 cheat -g
 check "cheat -g: groups with counts, in file order" "Captures (3)
 Window Keys (3)
-Window (1)" "$(out)"
+Window (1)
+Shell (4)" "$(out)"
 cheat
 check "cheat (no args, for now): the group list" "Captures (3)
 Window Keys (3)
-Window (1)" "$(out)"
+Window (1)
+Shell (4)" "$(out)"
 
 cheat -g capt
 check "cheat -g capt: exit 0" 0 "$rc"
@@ -203,7 +205,7 @@ check "cheat -h: the synopsis" 1 "$(grep -cF 'usage: cheat [<words>... | -g [nam
 for opt in '' '<words>...' -g '-g <name>' '-r <name>' -a '--check [file]' --check-coverage '--check-pointers <dir>...' -h; do
     check "cheat -h lists cheat $opt" 1 "$(sed -n 's/^  //p' "$work/out" | awk -v o="cheat${opt:+ }$opt  " 'index($0, o) == 1' | grep -c '')"
 done
-for opt in -r -a --check-coverage --check-pointers; do
+for opt in -r -a; do
     cheat "$opt" x
     check "cheat $opt: not implemented yet, exit 2" "2|cheat: $opt not implemented yet" "$rc|$(err)"
 done
@@ -259,6 +261,70 @@ printf '| `x` | a<br/>b | mac |\n| `y` | a<BR >b | mac |\n' > "$work/br-rows"
 sed '/^| `Caps+U`/r '"$work/br-rows" "$fx/docs/CHEATSHEET.md" > "$work/branch/br.md"
 cheat --check "$work/branch/br.md"
 check "--check: <br/> and <BR > still fail" "1|2" "$rc|$(lines)"
+
+# --- --check-coverage and --check-pointers ---
+cheat --check-coverage
+miss="not in the cheatsheet: undocumented (dot_aliases): add an entry, or list it in docs/cheatsheet-coverage-ignore.txt with a reason
+not in the cheatsheet: helper (dot_aliases): add an entry, or list it in docs/cheatsheet-coverage-ignore.txt with a reason"
+check "--check-coverage: the fixture misses undocumented and helper, nothing else" "1|$miss" "$rc|$(out)"
+cov="$work/cov-repo"
+mkdir -p "$cov"
+cp -R "$fx/." "$cov/"
+# shellcheck disable=SC2016
+printf '| `helper` | Help out | all |\n' >> "$cov/docs/CHEATSHEET.md"
+CHEAT_REPO="$cov" cheat --check-coverage
+check "--check-coverage: a helper row leaves undocumented only" "1|1|1" \
+    "$rc|$(lines)|$(grep -c '^not in the cheatsheet: undocumented (dot_aliases): ' "$work/out")"
+printf 'ghost  # x\n' >> "$cov/docs/cheatsheet-coverage-ignore.txt"
+CHEAT_REPO="$cov" cheat --check-coverage
+check "--check-coverage: a stale ignore line is reported" 1 \
+    "$(grep -cx 'ignored but not defined: ghost (docs/cheatsheet-coverage-ignore.txt:2)' "$work/out")"
+printf 'noreason\nundocumented  #\n' >> "$cov/docs/cheatsheet-coverage-ignore.txt"
+CHEAT_REPO="$cov" cheat --check-coverage
+check "--check-coverage: an ignore line without a reason is reported" "1|1" \
+    "$rc|$(grep -c 'cheatsheet-coverage-ignore.txt:3: ignore line needs a reason' "$work/out")"
+check "--check-coverage: an empty reason too" 1 "$(grep -c 'cheatsheet-coverage-ignore.txt:4: ignore line needs a reason' "$work/out")"
+cheat --check-coverage x
+check "--check-coverage x: usage error, exit 2" 2 "$rc"
+
+cheat --check-pointers "$fx/src"
+check "--check-pointers: only the missing section is named" \
+    "1|$fx/src/notes.txt:3: cheatsheet \"Gone Section\" names no group or reference heading" "$rc|$(out)"
+ptr="$work/ptr-repo"
+mkdir -p "$ptr"
+cp -R "$fx/." "$ptr/"
+printf 'cheatsheet "window rescue details"\ncheatsheet "Text From The Screen"\n' > "$ptr/src/notes.txt"
+CHEAT_REPO="$ptr" cheat --check-pointers "$ptr/src"
+check "--check-pointers: ### and ## reference headings: only the one not there yet is named" "1|1" "$rc|$(lines)"
+printf '\n## Window Rescue Details\n' >> "$ptr/docs/reference/windows.md"
+CHEAT_REPO="$ptr" cheat --check-pointers "$ptr/src"
+check "--check-pointers: a ## reference heading resolves, any case" "0|0" "$rc|$(lines)"
+printf 'cheatsheet "Gone Section"\n' > "$ptr/src/notes.txt"
+CHEAT_REPO="$ptr" cheat --check-pointers
+check "--check-pointers (repo default): the fixture's src is scanned" "1|1" "$rc|$(lines)"
+mkdir -p "$ptr/tests" "$ptr/docs/superpowers" "$ptr/.git"
+for d in tests docs/superpowers .git; do printf 'cheatsheet "Nowhere At All"\n' > "$ptr/$d/x.txt"; done
+CHEAT_REPO="$ptr" cheat --check-pointers
+check "--check-pointers (repo default): tests, docs/superpowers and .git are skipped" "1|0" \
+    "$rc|$(grep -c 'Nowhere At All' "$work/out")"
+CHEAT_REPO="$ptr" cheat --check-pointers "$ptr/tests"
+check "--check-pointers DIR: tests is scanned when named" "1|1" "$rc|$(grep -c 'Nowhere At All' "$work/out")"
+cheat --check-pointers "$work/nonexistent"
+check "--check-pointers: a missing folder is an error" "1|cheat: no such folder $work/nonexistent" "$rc|$(err | grep -v '^+')"
+printf '#!/bin/sh\nexit 2\n' > "$stub/grep"
+PATH="$stub:$PATH" CHEAT_REPO="$ptr" cheat --check-pointers "$ptr/src"
+check "--check-pointers: a failing grep is an error" "1|1" "$rc|$(err | grep -c '^cheat: grep failed')"
+printf '#!/bin/sh\nexit 2\n' > "$stub/find"
+chmod +x "$stub/find"
+PATH="$stub:$PATH" CHEAT_REPO="$ptr" cheat --check-pointers "$ptr/src"
+check "--check-pointers: a failing find is an error" "1|1" "$rc|$(err | grep -c '^cheat: find failed')"
+PATH="$stub:$PATH" CHEAT_REPO="$ptr" cheat --check-coverage
+check "--check-coverage: a failing find is an error" "1|1" "$rc|$(err | grep -c '^cheat: find failed')"
+rm -f "$stub/find" "$stub/grep"
+
+# The usage text must not hold a pointer of its own that names nothing.
+cheat -h
+check "cheat -h: no cheatsheet \"Group\" pointer" 0 "$(grep -c 'cheatsheet "Group"' "$work/out")"
 
 cheat -z
 check "cheat -z: usage error, exit 2" "2|0" "$rc|$(out | grep -c '')"

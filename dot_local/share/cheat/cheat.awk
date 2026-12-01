@@ -14,6 +14,7 @@
 #           an intro line ending `More: [title](reference/topic.md)`, the exact table header, three cells per row,
 #           Where words, no <br>, unique group names. Whether the link target exists is for the caller: links
 #   links   `LINE<TAB>target` per More link, for that check
+#   keys    one raw KEYS cell per entry, as written (backticks kept, \| restored), for the coverage check
 #
 # g matches any case: the exact name, else the one name it starts, else the one name holding it; exit 2 when several
 # do (Ambiguous group), 1 when none does. Words and names are plain text, never regular expressions.
@@ -63,6 +64,9 @@ function add_row(line,   cells, k) {
     nentries++
     egroup[nentries] = ngroups
     ekeys[nentries] = cell(cells[1])
+    erkeys[nentries] = cells[1]
+    gsub("\001", "|", erkeys[nentries])
+    erkeys[nentries] = trim(erkeys[nentries])
     edoes[nentries] = k >= 2 ? cell(cells[2]) : ""
     ewhere[nentries] = k >= 3 ? cell(cells[3]) : ""
     gcount[ngroups]++
@@ -144,6 +148,10 @@ function resolve(name,   want, i, m, hit, found, pass, at) {
 
 function do_tsv(   e) {
     for (e = 1; e <= nentries; e++) print gname[egroup[e]] "\t" ekeys[e] "\t" edoes[e] "\t" ewhere[e]
+}
+
+function do_keys(   e) {
+    for (e = 1; e <= nentries; e++) print erkeys[e]
 }
 
 function do_search(   words, nw, e, w, hay, list, m) {
@@ -317,6 +325,7 @@ ngroups && gintro[ngroups] == "" && $0 !~ /^[ \t]*$/ && $0 !~ /^#/ { gintro[ngro
 
 END {
     if (mode == "tsv") do_tsv()
+    else if (mode == "keys") do_keys()
     else if (mode == "search") do_search()
     else if (mode == "groups") do_groups()
     else if (mode == "group") do_group()
