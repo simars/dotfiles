@@ -1,4 +1,4 @@
--- App keys on the Caps layer (cheatsheet: "Open or Switch"): Caps+O, then a letter, opens that app or switches to it.
+-- App keys on the Caps layer (cheatsheet: "Open or Switch to an App"): Caps+O, then a letter, opens that app or switches to it.
 -- A hint lists the letters while the next key is awaited (3 s); Esc, any other key, or 3 s of nothing cancels. Works
 -- whether Caps is still held or already released, and with the Ctrl+Option+Cmd+O prefix. Built on window_keys's
 -- addKey and awaitNext. Omarchy has the same keys (private guide ~/guides/omarchy/desktop-keys).

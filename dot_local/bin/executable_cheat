@@ -371,7 +371,7 @@ EOF
     return "$bad"
 }
 
-# check_pointers [DIR...]: every cheatsheet "Group" pointer in the files under the DIRs names a group or a heading in
+# check_pointers [DIR...]: every cheatsheet "<group>" pointer in the files under the DIRs names a group or a heading in
 # docs/reference. No DIR means the repo, without its tests.
 check_pointers() {
     local nl=$'\n' where files hit grc=0 bad=0 f rest line text x known h found

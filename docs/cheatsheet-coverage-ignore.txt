@@ -1,0 +1,2 @@
+# Commands that need no cheatsheet entry: name  # reason (cheat --check-coverage reads this).
+__echo_cmd  # internal helper of with-op: prints the command it runs
