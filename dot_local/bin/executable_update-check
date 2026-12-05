@@ -77,8 +77,9 @@ if [[ $mode == if-changed ]]; then
 fi
 
 if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    # shellcheck disable=SC2012 # the newest instance; its names are Hyprland's own hex signatures
     HYPRLAND_INSTANCE_SIGNATURE=$(ls -t "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hypr" 2> /dev/null | head -1)
-    [[ -n $HYPRLAND_INSTANCE_SIGNATURE ]] && export HYPRLAND_INSTANCE_SIGNATURE || unset HYPRLAND_INSTANCE_SIGNATURE
+    if [[ -n $HYPRLAND_INSTANCE_SIGNATURE ]]; then export HYPRLAND_INSTANCE_SIGNATURE; else unset HYPRLAND_INSTANCE_SIGNATURE; fi
 fi
 
 # tilde PATH: PATH with $HOME shown as ~ (not ${p/#$HOME/\~}: bash 3.2, which the macOS test runners use, keeps the

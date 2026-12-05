@@ -25,7 +25,7 @@ Before migration to `chezmoi`, dotfiles were historically tracked via an unmanag
   * Never commit new files to `config`. All active workstation dotfiles are strictly managed by `chezmoi`.
   * The `config` alias is preserved in `.zshrc` to protect historical auditability and prevent legacy automation breaks.
   * `~/.local/bin/config` runs the same command in shells that do not have the alias: Claude Code's bash, scripts, `xargs`. Interactive zsh still uses the alias.
-  * `~/.cfg` no longer depends on the retired thoughtbot `~/dotfiles`: its hook shims are gone, `info/exclude` links to the shared list below, and it inherits the global `~/.gitignore`.
+  * `~/.cfg` no longer depends on the retired thoughtbot `~/dotfiles`: its hook shims are gone and it inherits the global `~/.gitignore`. Its `info/exclude` is its own list (secret files and clutter, written by the private repository's installer), not the shared list below, which hides kinds of files `~/.cfg` tracks (`*.local`, `*.env*`, `*.csv`, `bin/`).
 
 ## Shared Per-Repo Git Exclude List
 
