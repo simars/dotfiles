@@ -118,6 +118,7 @@ Copy, paste and clipboard history in every app and terminal; selecting with the 
 | `Super+Ctrl+V`, `Super+Shift+V` | Clipboard history | omarchy |
 | Select with the mouse | Copies at once in every terminal (copy on select) | all |
 | `Ctrl-b [ then v, y` | Copy in tmux or Herdr → the clipboard, over SSH too (OSC 52) | all |
+| `y`, `p` in Neovim | Yank to / paste from the clipboard, in tmux, Herdr and over SSH too | all |
 
 ## Terminal Tabs and Splits
 

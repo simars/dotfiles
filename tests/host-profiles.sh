@@ -179,8 +179,16 @@ for host in darwin intel arch ubuntu; do
         .config/nvim/lua/plugins/theme.lua .config/nvim/lazy-lock.json .config/nvim/.neoconf.json; do
         check "$host manages $target" yes "$(manages "$host" "$target")"
     done
-    check "$host gets no Omarchy-only Neovim file" "" "$(grep -E 'remote_clipboard|omarchy-theme-hotreload|all-themes' "$work/$host.managed")"
+    check "$host gets no Omarchy-only Neovim file" "" "$(grep -E 'omarchy-theme-hotreload|all-themes' "$work/$host.managed")"
+    # Omarchy's clipboard helper, with macOS added (pbcopy/pbpaste outside SSH), loaded as Omarchy's options.lua does.
+    check "$host manages the Neovim clipboard helper" yes "$(manages "$host" .config/nvim/lua/config/remote_clipboard.lua)"
 done
+check "Neovim options.lua loads the clipboard helper" 1 \
+    "$(grep -cxF 'require("config.remote_clipboard").setup()' dot_config/nvim/lua/config/options.lua)"
+# The port only adds to Omarchy's file: of the stock lines, it replaces just these two, so a merge keeps Omarchy's code.
+check "Neovim clipboard helper keeps every other stock line" \
+    '<   local osc52 = require("vim.ui.clipboard.osc52")|<       if has_tmux and register == "+" and (in_ssh or not has_wayland)' \
+    "$(diff docs/omarchy-stock/nvim/remote_clipboard.lua dot_config/nvim/lua/config/remote_clipboard.lua | grep '^<' | paste -sd'|' -)"
 
 # Leak guard: on Omarchy chezmoi writes exactly these under ~/.config/mise, and nothing else.
 check "omarchy manages only the shared mise settings" ".config/mise .config/mise/conf.d .config/mise/conf.d/50-shared.toml" \
@@ -566,6 +574,7 @@ fi
 check "omarchy ~/.zshrc turns variable completion back on" 1 "$(grep -c 'unfunction _parameters 2> /dev/null && autoload -Uz _parameters' "$work/omarchy.zshrc")"
 check "omarchy ~/.zshrc keeps Omarchy's Ctrl+Alt+F widget" 1 "$(grep -c 'functions\[fzf-find-files-widget\]=\$functions\[fzf-file-widget\]' "$work/omarchy.zshrc")"
 check "omarchy stock-drift report covers the shell snapshots" 1 "$(render omarchy run_after_95_omarchy_stock_drift.sh.tmpl | grep -c '^check_stock "zsh options (fzf keys)"')"
+check "omarchy stock-drift report covers the Neovim clipboard helper" 1 "$(render omarchy run_after_95_omarchy_stock_drift.sh.tmpl | grep -c '^check_stock "Neovim clipboard helper" /etc/skel/')"
 
 # Terminal settings set by chezmoi: iTerm2's dynamic profile (left Option as Alt) on macOS; Wave's settings (copy on
 # select, plus Option as Alt on macOS) on macOS and Omarchy; foot's selection-target=both on Omarchy. Modify scripts

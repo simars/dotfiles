@@ -1,7 +1,8 @@
 {{ if eq (dig "osRelease" "id" "" .chezmoi) "omarchy" -}}
 #!/usr/bin/env bash
 # Omarchy only. chezmoi owns ~/.config/tmux/tmux.conf and ~/.config/herdr/config.toml here, merged from Omarchy's
-# stock files, and gives hosts without Omarchy copies of Omarchy's shell helpers (~/.config/zsh/shared-helpers.zsh).
+# stock files, and gives hosts without Omarchy copies of Omarchy's shell helpers (~/.config/zsh/shared-helpers.zsh)
+# and of its Neovim clipboard helper (~/.config/nvim/lua/config/remote_clipboard.lua).
 # When an Omarchy update changes one of those stock files, say so and show the change, so it can be merged or the
 # snapshot refreshed (docs/omarchy-stock/README.md in the chezmoi source). Informational: never fails the apply.
 set -u
@@ -46,5 +47,12 @@ for name in aliases compression herdr ssh-port-forwarding ssh-reconnect tmux wor
     check_stock "shell $name" "$stock" "$work/shell/$name"
 done
 check_stock "zsh options (fzf keys)" /usr/share/omarchy-zsh/shell/zoptions "$work/shell/zoptions"
+
+# Omarchy's Neovim clipboard helper, copied with macOS added for hosts without Omarchy
+# (dot_config/nvim/lua/config/remote_clipboard.lua). The omarchy-nvim package keeps its stock copy in /etc/skel.
+cat > "$work/remote_clipboard.lua" <<'OMARCHY_STOCK_NVIM'
+{{ include "docs/omarchy-stock/nvim/remote_clipboard.lua" | trimSuffix "\n" }}
+OMARCHY_STOCK_NVIM
+check_stock "Neovim clipboard helper" /etc/skel/.config/nvim/lua/config/remote_clipboard.lua "$work/remote_clipboard.lua"
 exit 0
 {{ end -}}

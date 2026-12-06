@@ -17,3 +17,10 @@ and `/usr/share/omarchy-zsh/shell/zoptions`. `dot_config/zsh/shared-helpers.zsh.
 without Omarchy from them (zoptions: only its fzf key block). The same drift report covers them. When one changes:
 look at the change (a new alias may clash with a Mac command; see `docs/ZSH_UNIFICATION.md`), adjust the removals in
 the template if needed, then copy the new file here.
+
+## nvim/
+
+Omarchy's Neovim clipboard helper, `remote_clipboard.lua`, from omarchy-nvim 2026.9.21-5
+(`/etc/skel/.config/nvim/lua/config/remote_clipboard.lua`). `dot_config/nvim/lua/config/remote_clipboard.lua` is this
+file with macOS added (`pbcopy` / `pbpaste`), for hosts without Omarchy. The same drift report covers it. When it
+changes: merge the change into that copy, keeping its `chezmoi:` lines, then copy the new file here.
