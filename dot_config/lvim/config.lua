@@ -4,6 +4,17 @@
 -- Forum: https://www.reddit.com/r/lunarvim/
 -- Discord: https://discord.com/invite/Xb9B4Ny
 
+-- Clipboard in tmux, Herdr and over SSH, as in Neovim: this loads the helper Neovim's config loads, which is Omarchy's
+-- own on Omarchy and chezmoi's copy with macOS added elsewhere (~/.config/nvim/lua/config/remote_clipboard.lua).
+-- Yanks still go to the system clipboard (LunarVim's clipboard=unnamedplus); see docs/reference/editors.md.
+local clipboard_helper = vim.fn.expand("~/.config/nvim/lua/config/remote_clipboard.lua")
+if vim.fn.filereadable(clipboard_helper) == 1 then
+  local ok, helper = pcall(dofile, clipboard_helper)
+  if ok and type(helper) == "table" and type(helper.setup) == "function" then
+    helper.setup()
+  end
+end
+
 -- Line endings: the script Vim and Neovim share warns when a CRLF or mixed file is opened and adds :Lf, which saves
 -- the file with LF. lualine shows its label (CRLF or mixed, nothing for LF) first in section x. LunarVim fills the
 -- sections from its style only when lualine is set up, after this file runs, so the component is added afterwards.

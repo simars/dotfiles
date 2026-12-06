@@ -32,7 +32,7 @@ Every machine runs Omarchy's LazyVim setup. On Omarchy it is Omarchy's own (`oma
 
 ### Clipboard
 
-Yanks go to the system clipboard and `p` pastes from it (LazyVim's `clipboard=unnamedplus`), as on Omarchy, also in tmux, Herdr and over SSH. Omarchy's `lua/config/remote_clipboard.lua` does this there; the other hosts get a copy of it with macOS added (`pbcopy` / `pbpaste` where Omarchy uses `wl-copy` / `wl-paste`). It never asks the terminal to read the clipboard (OSC 52 reads), so to paste something copied on the machine you SSH'd from, use the terminal's paste (`Cmd + V`, `Super + V`).
+Yanks go to the system clipboard and `p` pastes from it (LazyVim's `clipboard=unnamedplus`), as on Omarchy, also in tmux, Herdr and over SSH. Omarchy's `lua/config/remote_clipboard.lua` does this there; the other hosts get a copy of it with macOS added (`pbcopy` / `pbpaste` where Omarchy uses `wl-copy` / `wl-paste`). LunarVim loads the same file from `~/.config/lvim/config.lua` (Omarchy's on Omarchy, the copy elsewhere), so it behaves the same. It never asks the terminal to read the clipboard (OSC 52 reads), so to paste something copied on the machine you SSH'd from, use the terminal's paste (`Cmd + V`, `Super + V`).
 
 | Where Neovim runs | A yank goes to | `p` pastes |
 | :--- | :--- | :--- |
