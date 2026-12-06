@@ -25,22 +25,25 @@ Each layer has its own keys; the letters are the same, the prefix says which lay
 | Desktop windows | `Super+arrows` (Hyprland) | |
 | Ghostty splits | `Super-b` then `h` `j` `k` `l` / arrows; `Super+Ctrl+[` `]` previous / next | `Cmd-b` then `h` `j` `k` `l` / arrows; `Cmd+Opt+arrows`; `Cmd+[` `]` |
 | iTerm2 panes | | `Cmd+Opt+arrows` (iTerm2's own; no leader yet) |
-| tmux and Herdr panes | `Ctrl-b` then `h` `j` `k` `l` / arrows; `Ctrl+Alt+arrows` | Same (left Option only) |
-| Neovim windows | `Ctrl+h` `j` `k` `l` (LazyVim) | Same |
+| tmux and Herdr panes | `Ctrl-b` then `h` `j` `k` `l` / arrows; `Ctrl+Alt+arrows`, which also go through editor windows | Same (left Option only) |
+| Vim, Neovim and LunarVim windows | `Ctrl+h` `j` `k` `l` or `Ctrl+Alt+arrows`; at the editor's edge, on into the next tmux or Herdr pane | Same |
+
+**Editors and panes are one layer.** In tmux and Herdr, `Ctrl+Alt+arrows` in a pane that runs Vim, Neovim or LunarVim go to the editor, which moves between its windows and, at its edge, moves the pane (vim-tmux-navigator's idea, without the plugin). `Ctrl+h` `j` `k` `l` do the same from inside the editor; coming back into an editor takes `Ctrl+Alt+arrows` or `Ctrl-b h`, because tmux and Herdr leave `Ctrl+h` `j` `k` `l` to the program in the pane (zsh's `Ctrl+l` clears the screen, fzf and Claude Code use `Ctrl+j` / `Ctrl+k`). Every pane move wraps at the edge, in tmux (`select-pane`) and in Herdr (`herdr-navigate`, since Herdr's own focus stops there). One script serves the three editors: `~/.vim/plugin/pane-navigate.vim`, loaded by Vim and sourced by Neovim (`lua/plugins/shared.lua`, after LazyVim's keymaps) and LunarVim (`config.lua`).
 
 One key cannot carry on from tmux or Herdr into the next Ghostty split: Ghostty can be told to pass a split key on when it has no split that way (`performable:`), but then Ghostty moves first and skips tmux's panes, and tmux has no way to tell Ghostty to move. Where it can trip you (seen in the configs and sources, not yet in use):
 
 * **`;` differs.** tmux and Herdr go to the pane last used; Ghostty has no such action, so `Super-b ;` / `Cmd-b ;` goes to the previous split in layout order. Same with two splits, not always with three.
-* **At the edge.** tmux wraps (`h` in the leftmost pane goes to the rightmost); Ghostty stays put; Herdr not checked.
+* **At the edge.** tmux and Herdr wrap (`h` in the leftmost pane goes to the rightmost), and so does an editor at its edge in a pane; Ghostty stays put, and an editor outside tmux and Herdr stops at its edge.
 * **The wrong prefix does nothing, silently.** `Cmd-b h` inside tmux moves Ghostty's split, not tmux's pane; with no Ghostty split there, nothing happens. Cmd and Ctrl sit side by side on the Mac.
 * **Resize mode stays on.** After `Super-b` / `Cmd-b` then `Alt-arrow`, every key but `h` `j` `k` `l`, arrows, `Alt-arrows`, `Esc` and `Enter` is ignored until `Esc` or `Enter`.
-* **Neovim in tmux or Herdr.** `Ctrl+h` stops at Neovim's edge; the next pane needs `Ctrl-b h` or `Ctrl+Alt+arrows`.
+* **An editor on another host (ssh).** tmux and Herdr see `ssh`, not the editor, so `Ctrl+Alt+arrows` move the pane; inside the remote editor `Ctrl+h` `j` `k` `l` still move between its windows.
+* **tmux inside Herdr, or Herdr inside tmux.** The outer one takes `Ctrl+Alt+arrows` first, and an editor talks to tmux when both are set.
 * **ssh to a host without this tmux config.** Stock tmux has no `h` `j` `k` `l` or `Ctrl+Alt+arrows`; use `Ctrl-b` arrows, `o`, `;`.
 * **Herdr inside tmux.** tmux takes `Ctrl-b` and `Ctrl+Alt+arrows` first (parked: `docs/FUTURE_CONSIDERATIONS.md` §11).
 * **Omarchy: `Super+arrows` moves windows**, never Ghostty's splits.
 * **Mac: right Option is not Alt**, so `Ctrl+right Option+arrows` does not reach tmux or Herdr; iTerm2 has no `Cmd-b` leader yet.
 
-Possible fixes, not made: `docs/FUTURE_CONSIDERATIONS.md` §12.
+Other fixes considered: `docs/FUTURE_CONSIDERATIONS.md` section 12.
 
 ## Keys the Terminal Must Not Take (macOS and Omarchy)
 

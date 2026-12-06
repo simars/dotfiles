@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# herdr-navigate DIRECTION [--panes-only] [PANE_ID]: move between Herdr panes, and through the windows of Vim, Neovim or
+# LunarVim on the way, with one key, as tmux's Ctrl+Alt+arrows do. Bound in ~/.config/herdr/config.toml to
+# Ctrl+Alt+arrows, and with --panes-only to prefix h/j/k/l and arrows.
+# Cheatsheet: "Moving Between Panes (and Where It Can Trip You)".
+#   Smart (no --panes-only): when the pane runs an editor, the key goes to it. The editor moves between its own windows
+#   and, at its edge, runs this script with --panes-only (~/.vim/plugin/pane-navigate.vim).
+#   Otherwise, and with --panes-only, the focus moves to the next pane that way and wraps at the edge of the tab, as
+#   tmux's select-pane does. Herdr's own focus stops at the edge (Herdr 0.9.5), so the wrap walks the other way to
+#   the far pane.
+# DIRECTION is left, down, up or right. Herdr runs it in the background with HERDR_ACTIVE_PANE_ID set. Needs jq.
+set -euo pipefail
+herdr=${HERDR_BIN_PATH:-herdr}
+usage="usage: herdr-navigate left|down|up|right [--panes-only] [PANE_ID]"
+dir=${1:-}
+case "$dir" in
+    left) back=right ;; right) back=left ;; up) back=down ;; down) back=up ;;
+    *) echo "$usage" >&2; exit 2 ;;
+esac
+shift
+panes_only=0
+if [ "${1:-}" = --panes-only ]; then panes_only=1; shift; fi
+pane=${1:-${HERDR_ACTIVE_PANE_ID:-${HERDR_PANE_ID:-}}}
+[ -n "$pane" ] || { echo "herdr-navigate: no pane id" >&2; exit 1; }
+
+# The editors as tmux.conf's is_editor finds them: vi, vim, nvim, lvim (LunarVim runs nvim as lvim), view, vimdiff.
+if [ "$panes_only" = 0 ] && "$herdr" pane process-info --pane "$pane" | jq -e '
+        [.result.process_info.foreground_processes[] | (.argv[0] // "" | split("/") | last), .name]
+        | any(test("^g?(view|l?n?vim?x?)(diff)?$"; "i"))' > /dev/null; then
+    exec "$herdr" pane send-keys "$pane" "ctrl+alt+$dir" > /dev/null
+fi
+
+at_edge() { "$herdr" pane edges --pane "$1" | jq -e --arg d "$2" '.result.edges[$d]' > /dev/null; }
+focus() { "$herdr" pane focus --pane "$1" --direction "$2" | jq -r '.result.focus.focused_pane_id'; }
+
+if ! at_edge "$pane" "$dir"; then
+    focus "$pane" "$dir" > /dev/null
+    exit 0
+fi
+# At the edge: walk the other way to the far pane (at most as many steps as the tab has panes).
+for _ in $(seq 1 64); do
+    at_edge "$pane" "$back" && exit 0
+    pane=$(focus "$pane" "$back")
+done

@@ -58,10 +58,12 @@ zoom = "prefix+z"
 last_pane = "prefix+;"
 cycle_pane_next = "prefix+o"
 
-focus_pane_left = ["prefix+h", "prefix+left", "ctrl+alt+left"]
-focus_pane_down = ["prefix+j", "prefix+down", "ctrl+alt+down"]
-focus_pane_up = ["prefix+k", "prefix+up", "ctrl+alt+up"]
-focus_pane_right = ["prefix+l", "prefix+right", "ctrl+alt+right"]
+# Pane focus runs herdr-navigate (the [[keys.command]] blocks below), so that it wraps at the edge as tmux's
+# select-pane does (Herdr's own focus stops there) and Ctrl+Alt+arrows go through editor windows as in tmux.
+focus_pane_left = ""
+focus_pane_down = ""
+focus_pane_up = ""
+focus_pane_right = ""
 
 # swap-pane -U/-D on { and } (tmux defaults); H/L are Herdr's own, and tmux.conf binds them too
 swap_pane_up = "prefix+{"
@@ -186,6 +188,57 @@ key = "prefix+shift+e"
 type = "shell"
 command = '"$HOME/.local/bin/herdr-equalize" "$HERDR_ACTIVE_PANE_ID"'
 description = "make panes equal"
+
+# Pane focus, as tmux.conf's: prefix h/j/k/l and arrows move the pane and wrap at the edge; Ctrl+Alt+arrows also go
+# through the windows of Vim, Neovim or LunarVim when the pane runs one (herdr-navigate sends it the key, and the
+# editor comes back through herdr-navigate --panes-only at its edge: ~/.vim/plugin/pane-navigate.vim).
+[[keys.command]]
+key = ["prefix+h", "prefix+left"]
+type = "shell"
+command = '"$HOME/.local/bin/herdr-navigate" left --panes-only "$HERDR_ACTIVE_PANE_ID"'
+description = "focus pane left"
+
+[[keys.command]]
+key = ["prefix+j", "prefix+down"]
+type = "shell"
+command = '"$HOME/.local/bin/herdr-navigate" down --panes-only "$HERDR_ACTIVE_PANE_ID"'
+description = "focus pane down"
+
+[[keys.command]]
+key = ["prefix+k", "prefix+up"]
+type = "shell"
+command = '"$HOME/.local/bin/herdr-navigate" up --panes-only "$HERDR_ACTIVE_PANE_ID"'
+description = "focus pane up"
+
+[[keys.command]]
+key = ["prefix+l", "prefix+right"]
+type = "shell"
+command = '"$HOME/.local/bin/herdr-navigate" right --panes-only "$HERDR_ACTIVE_PANE_ID"'
+description = "focus pane right"
+
+[[keys.command]]
+key = "ctrl+alt+left"
+type = "shell"
+command = '"$HOME/.local/bin/herdr-navigate" left "$HERDR_ACTIVE_PANE_ID"'
+description = "focus pane left (through editor windows)"
+
+[[keys.command]]
+key = "ctrl+alt+down"
+type = "shell"
+command = '"$HOME/.local/bin/herdr-navigate" down "$HERDR_ACTIVE_PANE_ID"'
+description = "focus pane down (through editor windows)"
+
+[[keys.command]]
+key = "ctrl+alt+up"
+type = "shell"
+command = '"$HOME/.local/bin/herdr-navigate" up "$HERDR_ACTIVE_PANE_ID"'
+description = "focus pane up (through editor windows)"
+
+[[keys.command]]
+key = "ctrl+alt+right"
+type = "shell"
+command = '"$HOME/.local/bin/herdr-navigate" right "$HERDR_ACTIVE_PANE_ID"'
+description = "focus pane right (through editor windows)"
 
 # Move the pane into another tab (tmux join-pane, prefix J in tmux.conf): a popup lists the tabs, herdr-join moves it.
 [[keys.command]]

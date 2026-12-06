@@ -263,6 +263,79 @@ for host in darwin omarchy; do
 done
 check "tmux: prefix J picks a window and joins the pane to it, on the right" 1 \
     "$(grep -cxF 'bind -N "Move pane into another window" J choose-tree -Zw "join-pane -h -t '"'%%'"'"' dot_config/tmux/tmux.conf)"
+# Pane navigation (cheatsheet "Moving Between Panes"): Ctrl+Alt+arrows go through Vim, Neovim and LunarVim windows and
+# on into tmux or Herdr panes; Ctrl+h/j/k/l leave an editor at its edge. tmux and Herdr never take Ctrl+h/j/k/l.
+check "tmux: Ctrl+Alt+arrows send the key to an editor, else select-pane" 4 \
+    "$(grep -cE '^bind -N "Focus pane (left|right|up|down) \(through editor windows\)" -n C-M-(Left|Right|Up|Down) if-shell "\$is_editor" "send-keys C-M-(Left|Right|Up|Down)" "select-pane -[LRUD]"$' dot_config/tmux/tmux.conf)"
+check "tmux: the editor check is hidden from panes and finds vim, nvim and lvim" 1 \
+    "$(grep -c '^%hidden is_editor=.*l?n?vim?x?' dot_config/tmux/tmux.conf)"
+check "tmux: Ctrl+h/j/k/l stay with the program in the pane" 0 "$(grep -cE '^bind .*-n C-[hjkl] ' dot_config/tmux/tmux.conf)"
+for host in darwin omarchy; do
+    check "$host herdr: Herdr's own pane focus is unbound (herdr-navigate wraps)" 4 \
+        "$(grep -cE '^focus_pane_(left|down|up|right) = ""$' "$work/$host.herdr")"
+    check "$host herdr: prefix h/j/k/l and arrows run herdr-navigate --panes-only" "left down up right" \
+        "$(for d in left:h down:j up:k right:l; do grep -A3 -xF "key = [\"prefix+${d#*:}\", \"prefix+${d%%:*}\"]" "$work/$host.herdr" | sed -n 's|^command = .*/\.local/bin/herdr-navigate" \([a-z]*\) --panes-only "$HERDR_ACTIVE_PANE_ID"'"'"'$|\1|p'; done | xargs)"
+    check "$host herdr: Ctrl+Alt+arrows run herdr-navigate, through editor windows" "left down up right" \
+        "$(for d in left down up right; do grep -A3 -xF "key = \"ctrl+alt+$d\"" "$work/$host.herdr" | sed -n 's|^command = .*/\.local/bin/herdr-navigate" \([a-z]*\) "$HERDR_ACTIVE_PANE_ID"'"'"'$|\1|p'; done | xargs)"
+    check "$host herdr: Ctrl+Alt+arrows are bound once" 4 "$(grep -cE '"ctrl\+alt\+(left|down|up|right)"' "$work/$host.herdr")"
+done
+for host in $hosts; do
+    check "$host manages the shared pane navigation (Vim script, herdr-navigate)" "yes yes" \
+        "$(manages "$host" .vim/plugin/pane-navigate.vim) $(manages "$host" .local/bin/herdr-navigate)"
+done
+check "Neovim maps pane navigation after LazyVim's keymaps" "1 1" \
+    "$(grep -c 'pane-navigate.vim' dot_config/nvim/lua/plugins/shared.lua) $(grep -c 'pattern = "LazyVimKeymaps"' dot_config/nvim/lua/plugins/shared.lua)"
+check "LunarVim maps pane navigation and drops its own Ctrl+h/j/k/l" "1 1" \
+    "$(grep -c 'vim.fn.PaneNavigateMap()' dot_config/lvim/config.lua) $(grep -c 'lvim.keys.normal_mode\[key\] = nil' dot_config/lvim/config.lua)"
+check "Vim: ~/.vimrc leaves Ctrl+h/j/k/l to the shared script" 0 "$(grep -cE '^nnoremap <C-[hjkl]>' dot_vimrc)"
+# The editor side, where an editor is installed: two windows, a stub tmux on PATH that logs. Ctrl+l (PaneNavigate('l'))
+# moves to the right window first, then at the edge asks tmux to select the pane to the right.
+for ed in vim nvim; do
+    command -v "$ed" > /dev/null 2>&1 || continue
+    pn="$work/pane-nav-$ed"; mkdir -p "$pn/bin"
+    printf '#!/bin/sh\necho "$*" >> "%s/calls"\n' "$pn" > "$pn/bin/tmux"; chmod +x "$pn/bin/tmux"; : > "$pn/calls"
+    PATH="$pn/bin:$PATH" TMUX=/tmp/stub,1,0 TMUX_PANE=%7 HERDR_PANE_ID= "$ed" -u NONE -N -i NONE -es \
+        -c "source private_dot_vim/plugin/pane-navigate.vim" -c "vsplit" \
+        -c "call writefile([winnr()], '$pn/win', 'a')" -c "call PaneNavigate('l')" -c "call writefile([winnr()], '$pn/win', 'a')" \
+        -c "call PaneNavigate('l')" -c "call writefile([winnr()], '$pn/win', 'a')" -c "qa!" < /dev/null > /dev/null 2>&1
+    check "$ed: pane navigation moves through windows, then hands over to tmux at the edge" "1 2 2 | select-pane -t %7 -R" \
+        "$(xargs < "$pn/win") | $(cat "$pn/calls")"
+done
+if command -v jq > /dev/null 2>&1; then
+    # herdr-navigate: a stub herdr with three panes in a row (p1 p2 p3). process-info reports name/argv0 from files,
+    # edges and focus follow the row (Herdr stops at the edge), send-keys and focus are logged.
+    nav="$work/herdr-nav"; mkdir -p "$nav"
+    cat > "$nav/herdr" <<'STUB'
+#!/usr/bin/env bash
+d=$(dirname "$0"); row=(p1 p2 p3)
+idx() { for i in 0 1 2; do [ "${row[$i]}" = "$1" ] && echo "$i"; done; }
+case "$1 $2" in
+    "pane process-info") printf '{"result":{"process_info":{"foreground_processes":[{"name":"%s","argv":["%s"]}]}}}\n' "$(cat "$d/name")" "$(cat "$d/argv0")" ;;
+    "pane edges") i=$(idx "$4"); l=false; r=false; [ "$i" = 0 ] && l=true; [ "$i" = 2 ] && r=true
+        printf '{"result":{"edges":{"left":%s,"right":%s,"up":true,"down":true}}}\n' "$l" "$r" ;;
+    "pane focus") i=$(idx "$4")
+        case "$6" in left) [ "$i" -gt 0 ] && i=$((i - 1)) ;; right) [ "$i" -lt 2 ] && i=$((i + 1)) ;; esac
+        echo "focus $4 $6" >> "$d/calls"; printf '{"result":{"focus":{"focused_pane_id":"%s"}}}\n' "${row[$i]}" ;;
+    "pane send-keys") shift 2; echo "send-keys $*" >> "$d/calls"; echo '{}' ;;
+    *) exit 2 ;;
+esac
+STUB
+    chmod +x "$nav/herdr"
+    nav_run() { # nav_run NAME ARGV0 ARGS...: the calls, separated by |, then the exit code
+        echo "$1" > "$nav/name"; echo "$2" > "$nav/argv0"; shift 2; : > "$nav/calls"
+        HERDR_BIN_PATH="$nav/herdr" bash dot_local/bin/executable_herdr-navigate "$@" 2> /dev/null; local rc=$?
+        echo "$(paste -sd'|' - < "$nav/calls") exit $rc"
+    }
+    check "herdr-navigate: a shell pane moves the focus" "focus p2 left exit 0" "$(nav_run zsh zsh left p2)"
+    check "herdr-navigate: Neovim gets the key" "send-keys p2 ctrl+alt+right exit 0" "$(nav_run nvim nvim right p2)"
+    check "herdr-navigate: LunarVim (nvim run as lvim) gets the key" "send-keys p2 ctrl+alt+up exit 0" "$(nav_run nvim lvim up p2)"
+    check "herdr-navigate: Vim found by its path gets the key" "send-keys p2 ctrl+alt+down exit 0" "$(nav_run vim /opt/homebrew/bin/vim down p2)"
+    check "herdr-navigate: a name that only contains vim is not an editor" "focus p2 left exit 0" "$(nav_run nvimpager nvimpager left p2)"
+    check "herdr-navigate: --panes-only moves even from an editor" "focus p2 right exit 0" "$(nav_run nvim nvim right --panes-only p2)"
+    check "herdr-navigate: left at the left edge wraps to the far pane" "focus p1 right|focus p2 right exit 0" "$(nav_run zsh zsh left p1)"
+    check "herdr-navigate: right at the right edge wraps to the first pane" "focus p3 left|focus p2 left exit 0" "$(nav_run zsh zsh right p3)"
+    check "herdr-navigate: a bad direction is refused" " exit 2" "$(nav_run zsh zsh sideways p2)"
+fi
 if command -v jq > /dev/null 2>&1; then
     # A stub herdr: `pane layout` prints layout.<n>.json, `pane resize` logs its arguments and, unless the state dir
     # has a file named stuck, moves on to the next layout.

@@ -15,6 +15,18 @@ if vim.fn.filereadable(clipboard_helper) == 1 then
   end
 end
 
+-- Pane navigation: Ctrl+h/j/k/l and Ctrl+Alt+arrows move between windows and, at LunarVim's edge, on into the next
+-- tmux or Herdr pane (the script Vim and Neovim share). LunarVim maps lvim.keys right after this file runs, so its own
+-- Normal-mode Ctrl+h/j/k/l are taken out of that table; its Terminal-mode ones stay.
+local pane_navigate = vim.fn.expand("~/.vim/plugin/pane-navigate.vim")
+if vim.fn.filereadable(pane_navigate) == 1 then
+  vim.cmd.source(pane_navigate)
+  vim.fn.PaneNavigateMap()
+  for _, key in ipairs({ "<C-h>", "<C-j>", "<C-k>", "<C-l>" }) do
+    lvim.keys.normal_mode[key] = nil
+  end
+end
+
 -- Line endings: the script Vim and Neovim share warns when a CRLF or mixed file is opened and adds :Lf, which saves
 -- the file with LF. lualine shows its label (CRLF or mixed, nothing for LF) first in section x. LunarVim fills the
 -- sections from its style only when lualine is set up, after this file runs, so the component is added afterwards.

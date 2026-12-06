@@ -26,6 +26,7 @@ Every machine runs Omarchy's LazyVim setup. On Omarchy it is Omarchy's own (`oma
 | `<leader>fg` | Git files | LazyVim's default |
 | `<leader>gg` | lazygit | |
 | `<leader>e` | File tree (neo-tree) | |
+| `Ctrl+h` `j` `k` `l`, `Ctrl+Alt+arrows` | Move between windows, then on into the next tmux or Herdr pane | The same in Vim and LunarVim (`~/.vim/plugin/pane-navigate.vim`); see "Moving Between Panes" in [Terminals](terminals.md#moving-between-panes-and-where-it-can-trip-you) |
 | Indent 2, relative numbers off, format on save off | Omarchy's settings | `:lua vim.g.autoformat = true` turns formatting on for the session |
 | Theme | `tokyonight-night` | `lua/plugins/theme.lua`; Omarchy follows its own theme switcher |
 | Treesitter | LazyVim's parsers plus `go`, `gomod`, `gowork`, `gosum` | Built on first launch (`shared.lua`) |

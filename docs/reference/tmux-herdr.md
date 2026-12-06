@@ -47,7 +47,7 @@ One config on every machine. The prefix is `Ctrl-b` or `Ctrl-Space` (Omarchy's o
 | `Shift-t` | Rename pane (tmux: pane title) | Same |
 | `?` | Key list (Omarchy's menu on Omarchy) | Help |
 | `d` | Detach | Same |
-| `Ctrl-Alt-arrows` / `Ctrl-Alt-Shift-arrows` | Focus / resize pane, no prefix | Same |
+| `Ctrl-Alt-arrows` / `Ctrl-Alt-Shift-arrows` | Focus (through Vim, Neovim and LunarVim windows on the way, wrapping at the edge) / resize pane, no prefix | Same (`herdr-navigate`) |
 | `b`, `Shift-o`, `Shift-s`, `Shift-g` | | Sidebar, notification target, settings, new git worktree |
 
 On the Macs `Ctrl-arrows` after the prefix never arrive (macOS switches Spaces or opens Mission Control), so tmux's 1-cell resize and Herdr's resize mode work only on Omarchy; resize with `Alt-arrows` after the prefix, or `Ctrl-Option-Shift-arrows`.
@@ -61,7 +61,7 @@ On the Macs `Ctrl-arrows` after the prefix never arrive (macOS switches Spaces o
 | Previous / next agent | — (terminal Herdr has no agent keys) | `Alt-Shift-Up` / `Alt-Shift-Down` |
 | Split below / right | `Alt-Enter` / `Alt-Shift-Enter` | Same |
 | Close pane | `Alt-Esc` | Same |
-| Focus pane | `Ctrl-Alt-arrows` | Same |
+| Focus pane | `Ctrl-Alt-arrows`, through editor windows too (`herdr-navigate`) | `Ctrl-Alt-arrows`, panes only (the app's own keys) |
 | Move tab left / right | `Alt-Shift-Left` / `Alt-Shift-Right` | Same |
 | New tab | prefix `c` | `Ctrl-Shift-T` |
 | Split down (stack) | prefix `"` or `Alt-Enter` | `Ctrl-Shift-E` |

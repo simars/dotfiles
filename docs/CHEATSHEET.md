@@ -171,8 +171,8 @@ One tmux and Herdr config on every machine; the prefix is `Ctrl-b` or `Ctrl-Spac
 | `tm` | Attach to, or create, the tmux session `main` | all |
 | `Ctrl-Space` | The second tmux and Herdr prefix: works wherever `Ctrl-b` does | all |
 | `Ctrl-b d` | Detach; the session keeps running (`tmux ls` lists them) | all |
-| `Ctrl-b h`, `Ctrl-b j`, `Ctrl-b k`, `Ctrl-b l`, `Ctrl-b arrows` | Focus the pane left, down, up, right | all |
-| `Ctrl-Alt-arrows` | Focus the pane in that direction, no prefix | all |
+| `Ctrl-b h`, `Ctrl-b j`, `Ctrl-b k`, `Ctrl-b l`, `Ctrl-b arrows` | Focus the pane left, down, up, right; wraps at the edge | all |
+| `Ctrl-Alt-arrows` | Focus the pane in that direction, no prefix; through Vim, Neovim and LunarVim windows on the way | all |
 | `Ctrl-Alt-Shift-arrows` | Resize the pane, no prefix | all |
 | `Ctrl-b Alt-arrows` | Resize the pane | all |
 | `Ctrl-b {`, `Ctrl-b }` | Swap the pane up / down | all |
@@ -212,6 +212,7 @@ One tmux and Herdr config on every machine; the prefix is `Ctrl-b` or `Ctrl-Spac
 | `herdr-layout` | Herdr: preset layouts and rotation (behind `Ctrl-b Space`, `Ctrl-b Ctrl-o`) | all |
 | `herdr-join` | Move a Herdr pane into another tab, behind `Ctrl-b Shift-j` | all |
 | `herdr-equalize` | Make every pane in a Herdr tab equal, behind `Ctrl-b Shift-e` | all |
+| `herdr-navigate` | Herdr pane focus that wraps and goes through editor windows, behind `Ctrl-b h` and `Ctrl-Alt-arrows` | all |
 | `herdr server reload-config` | Reload Herdr's config in the running server | all |
 | `herdr server stop` | Stop the Herdr server (ends the programs in its panes) | all |
 | `omarchy refresh tmux`, `omarchy refresh herdr` | Put Omarchy's stock tmux or Herdr config back | omarchy |
@@ -538,7 +539,7 @@ The default editor, Neovim (LazyVim, as on Omarchy) and line endings. More: [Edi
 | `<leader>fg` | Neovim: git files | all |
 | `<leader>gg` | Neovim: lazygit | all |
 | `<leader>e` | Neovim: file tree (neo-tree) | all |
-| `Ctrl+h`, `Ctrl+j`, `Ctrl+k`, `Ctrl+l` | Neovim: move between windows (LazyVim) | all |
+| `Ctrl+h`, `Ctrl+j`, `Ctrl+k`, `Ctrl+l` | Vim, Neovim, LunarVim: move between windows, then on into the next tmux or Herdr pane | all |
 | `:Lazy restore` | Neovim: install the pinned plugin commits | all |
 | `:lua vim.g.autoformat = true` | Neovim: format on save for this session | all |
 | `:Lf`, `:Lf!` | Save with LF line endings (fixes CRLF and mixed) | all |

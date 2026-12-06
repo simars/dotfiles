@@ -48,10 +48,8 @@ set signcolumn=yes
 " Window Splits
 set splitbelow
 set splitright
-nnoremap <C-j> <C-w>j
-nnoremap <C-k> <C-w>k
-nnoremap <C-h> <C-w>h
-nnoremap <C-l> <C-w>l
+" Ctrl+h/j/k/l and Ctrl+Alt+arrows move between windows and on into tmux or Herdr panes:
+" ~/.vim/plugin/pane-navigate.vim, which Neovim and LunarVim share
 
 " Status Line: Vim's default with 'ruler' (from :help 'statusline'), plus the line-endings label of
 " ~/.vim/plugin/line-endings.vim: [CRLF] or [mixed], nothing for LF
