@@ -21,6 +21,7 @@ local window = {
 }
 
 hs = {
+  keycodes = { map = { ctrl = 59, alt = 58, shift = 56, cmd = 55 } },
   window = { focusedWindow = function() return window end },
   screen = { primaryScreen = function() return screen end, mainScreen = function() return screen end },
   mouse = {
@@ -89,6 +90,8 @@ if scenario == "remap-watch" then
     powerFn("wake"); powerFn("sleep"); powerFn("unlock")
     hs.shutdownCallback()
   end)
+elseif scenario == "show-desktop" then
+  ok, err = pcall(M.showDesktop, 2)
 else
   ok, err = pcall(scenario:sub(1, 2) == "go" and M.go or M.send, 2)
 end

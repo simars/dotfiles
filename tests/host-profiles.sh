@@ -2492,6 +2492,8 @@ EOF_LUA
     # Send and go to desktop under a stand-in Hammerspoon (tests/hammerspoon-stub.lua): key codes, never key names;
     # the mouse button always comes back up; nothing is clicked while keys are held or on a button.
     stub() { "$lua_bin" tests/hammerspoon-stub.lua "$work/wk.lua" "$1"; }
+    check "showDesktop (window picker): presses Desktop 2, then releases the shortcut's modifiers, or they stay held" \
+        "key-down 19 ctrl+alt+shift tagged | key-up 19 ctrl+alt+shift tagged | key-up 59  tagged | key-up 58  tagged | key-up 56  tagged" "$(stub show-desktop)"
     check "send: waits for released keys, holds the title bar, presses Desktop 2 by key code, lets go, mouse back" \
         "move | mouse-down | mouse-drag | key-down 19 ctrl+alt+shift tagged | key-up 19 ctrl+alt+shift tagged | mouse-up | move" "$(stub send)"
     check "send: keys still held after 2 s: refused, nothing clicked" "alert: Let go of the keys to send the window" "$(stub held)"

@@ -121,7 +121,15 @@ end
 -- Show macOS's global Desktop g (window_picker.lua), once the keys are let go.
 function M.showDesktop(g)
   if not M.HIDDEN.keys[g] then return refuse("Desktop " .. g .. " is beyond macOS's 16 desktop shortcuts") end
-  afterRelease(function() pressDesktop(g) end, function() refuse("Let go of the keys to switch desktop") end)
+  afterRelease(function()
+    pressDesktop(g)
+    -- macOS goes on reporting the shortcut's modifiers as held until a real key is pressed (the next click would be a
+    -- Ctrl-click), and after the picker's Enter none follows: release them. Only here, where no key is held.
+    local event = hs.eventtap.event
+    for _, mod in ipairs(M.HIDDEN.mods) do
+      event.newKeyEvent({}, hs.keycodes.map[mod], false):setProperty(event.properties.eventSourceUserData, OWN_EVENT):post()
+    end
+  end, function() refuse("Let go of the keys to switch desktop") end)
 end
 
 local function focusDir(dir)
