@@ -16,6 +16,8 @@ local dictationOk, dictationErr = pcall(function() require("dictation").start() 
 if not dictationOk then hs.alert.show("dictation failed: " .. tostring(dictationErr)) end
 local appKeysOk, appKeysErr = pcall(function() require("app_keys").start() end)
 if not appKeysOk then hs.alert.show("app_keys failed: " .. tostring(appKeysErr)) end
+local pickerOk, pickerErr = pcall(function() require("window_picker").start() end)
+if not pickerOk then hs.alert.show("window_picker failed: " .. tostring(pickerErr)) end
 
 local localConfig = hs.configdir .. "/local.lua"
 if hs.fs.attributes(localConfig) then dofile(localConfig) end

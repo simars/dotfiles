@@ -10,7 +10,8 @@
 -- Holding Caps Lock does the same as holding Ctrl+Option+Cmd; a tap of Caps Lock still toggles capitals. macOS hands
 -- Caps Lock over as F18 (hidutil, .chezmoidata/macos.toml caps_lock_remap), which M.capsKey turns into these actions.
 -- Other modules add keys to the Caps layer (and the prefix) with M.addKey: capture_keys.lua owns C, Shift+C, X, V, M, P;
--- dictation.lua owns Space; app_keys.lua owns O.
+-- dictation.lua owns Space; app_keys.lua owns O;
+-- window_picker.lua owns J.
 -- On Omarchy the same prefix is Ctrl+Alt+Super (private guide ~/guides/omarchy/window-keys). Keys act only when
 -- pressed: nothing re-tiles by itself, so Swish's gestures keep working as before.
 --
@@ -115,6 +116,12 @@ local function afterRelease(whenReleased, whenStillHeld)
   end, function()
     if modifiersHeld() then whenStillHeld() else whenReleased() end
   end, 0.02)
+end
+
+-- Show macOS's global Desktop g (window_picker.lua), once the keys are let go.
+function M.showDesktop(g)
+  if not M.HIDDEN.keys[g] then return refuse("Desktop " .. g .. " is beyond macOS's 16 desktop shortcuts") end
+  afterRelease(function() pressDesktop(g) end, function() refuse("Let go of the keys to switch desktop") end)
 end
 
 local function focusDir(dir)

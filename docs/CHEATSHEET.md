@@ -30,6 +30,7 @@ Focus, swap and move windows between desktops/workspaces, fill, lay out and resc
 | `Ctrl+Alt+Super+1–9`, `Caps+1–9`, `Super+1–9` | Go to workspace/desktop N of this monitor | omarchy |
 | `Ctrl+Option+Cmd+Shift+1–9`, `Caps+Shift+1–9` | Send (move) the window to desktop/workspace N of its screen, and go with it | mac |
 | `Ctrl+Alt+Super+Shift+1–9`, `Caps+Shift+1–9`, `Super+Shift+1–9` | Send (move) the window to workspace/desktop N, and go with it | omarchy |
+| `Caps+J` | Jump to a window: search open windows by title, app or desktop | mac · omarchy |
 | `Ctrl+Option+Cmd+L`, `Caps+L` | Lay out (tile) this screen's windows once, like Hyprland's dwindle | mac |
 | `Ctrl+Option+Cmd+F`, `Caps+F` | Fill the screen with the window (full screen, maximize); again restores it | mac |
 | `Ctrl+Alt+Super+F`, `Caps+F` | Omarchy's own full-screen-desktop toggle | omarchy |

@@ -3476,5 +3476,70 @@ EOF_UC
         "$(uc_mac --if-changed > /dev/null; [[ -e "$uc/state/update-check/report" ]] && echo yes || echo no)|$([[ -e "$uc/state/update-check/lock" ]] && echo yes || echo no)"
 fi
 
+# Window picker (Caps+J): every Mac, no Linux host; loaded after the app keys in a pcall.
+for host in darwin intel; do
+    check "$host manages the window picker" yes "$(manages "$host" .hammerspoon/window_picker.lua)"
+done
+for host in omarchy arch ubuntu debian; do
+    check "$host has no window picker" no "$(manages "$host" .hammerspoon/window_picker.lua)"
+done
+check "init.lua loads window_picker inside a pcall that alerts" \
+    'local pickerOk, pickerErr = pcall(function() require("window_picker").start() end)|if not pickerOk then hs.alert.show("window_picker failed: " .. tostring(pickerErr)) end' \
+    "$(grep -A1 -F 'local pickerOk' dot_hammerspoon/init.lua | paste -sd'|' -)"
+if [[ -n "$lua_bin" ]]; then
+    # A stand-in Mac: screen A has desktops 1 (current), 2 and a full-screen space; screen B has one desktop.
+    cat > "$work/picker.lua" << 'EOF_LUA'
+local log, choices, chosen = {}, nil, nil
+local current = { A = 11, B = 21 }
+local onSpace = { [11] = { 1, 2 }, [12] = { 3, 4, 5 }, [13] = { 6 }, [21] = {} }
+local function cg(id, pid, name, layer, w) return { kCGWindowNumber = id, kCGWindowOwnerPID = pid, kCGWindowName = name,
+  kCGWindowLayer = layer or 0, kCGWindowBounds = { Width = w or 800, Height = 600 } } end
+local list = { cg(1, 100, "here"), cg(2, 100, "notes"), cg(3, 200, ""), cg(4, 300, "helper"), cg(5, 100, "tiny", 0, 50), cg(6, 200, "movie") }
+local function app(name, kind) return { name = function() return name end, kind = function() return kind end,
+  activate = function() log[#log + 1] = "activate " .. name end } end
+local apps = { [100] = app("Chrome", 1), [200] = app("Slack", 1), [300] = app("Agent", 0) }
+local function screen(id) return { getUUID = function() return id end, name = function() return "Screen " .. id end } end
+hs = {
+  window = { list = function() return list end,
+    focusedWindow = function() return { id = function() return 1 end } end,
+    get = function(id) if id == 6 then return nil end
+      return { title = function() return "" end, isMinimized = function() return false end,
+        focus = function() log[#log + 1] = "focus " .. id end } end },
+  screen = { allScreens = function() return { screen("A"), screen("B") } end, primaryScreen = function() return screen("A") end },
+  spaces = { windowsForSpace = function(s) return onSpace[s] end, activeSpaces = function() return current end,
+    data_managedDisplaySpaces = function() return {
+      { ["Display Identifier"] = "A", Spaces = { { ManagedSpaceID = 11, type = 0 }, { ManagedSpaceID = 12, type = 0 }, { ManagedSpaceID = 13, type = 4 } } },
+      { ["Display Identifier"] = "B", Spaces = { { ManagedSpaceID = 21, type = 0 } } } } end },
+  application = { applicationForPID = function(pid) return apps[pid] end },
+  timer = { doAfter = function(_, fn) fn() return {} end },
+  alert = { show = function(m) log[#log + 1] = "alert " .. m end },
+  chooser = { new = function(fn) chosen = fn
+    local c = {}
+    function c.searchSubText(self) return self end
+    function c.choices(self, t) choices = t return self end
+    function c.query(self) return self end
+    function c.show(self) return self end
+    return c end },
+}
+package.loaded.window_keys = { showDesktop = function(g) log[#log + 1] = "desktop " .. g end }
+local M = dofile("dot_hammerspoon/window_picker.lua")
+M.show()
+if arg[1] == "rows" then
+  for _, c in ipairs(choices) do io.write(c.text, " [", c.subText, "]|") end
+else
+  if arg[1] ~= "esc" then chosen(choices[tonumber(arg[1])]) else chosen(nil) end
+  io.write(table.concat(log, "; "))
+end
+EOF_LUA
+    picker() { "$lua_bin" "$work/picker.lua" "$1" 2>&1; }
+    check "picker lists app windows on every desktop, the current one last; no agents or slivers" \
+        "notes [Desktop 1 · Chrome · Screen A]|Slack [Desktop 2 · Slack · Screen A]|movie [Full screen · Slack · Screen A]|here [Desktop 1 · Chrome · Screen A]|" \
+        "$(picker rows)"
+    check "picker: a window on the current desktop is focused without switching" "focus 2" "$(picker 1)"
+    check "picker: a window on another desktop switches there first" "desktop 2; focus 3" "$(picker 2)"
+    check "picker: a full-screen window with no handle activates its app" "activate Slack" "$(picker 3)"
+    check "picker: Esc does nothing" "" "$(picker esc)"
+fi
+
 echo "$pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]
