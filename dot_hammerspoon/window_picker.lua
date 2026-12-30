@@ -8,31 +8,47 @@ local M = {}
 local SWITCH = 1.0 -- s, macOS's slide to another desktop
 local SETTLE = 0.1 -- s, for the list to close and hand focus back
 
--- Every window on every desktop: {id, app, title, space}, front to back, the focused one last (so Enter alone goes
--- back to the previous window).
+-- macOS's list of every window on every desktop, front to back. hs.window.list has only what is on screen, whatever
+-- it is asked for, so CoreGraphics is read directly (titles need Hammerspoon to have Screen Recording).
+local CG_LIST = [[
+  ObjC.import('CoreGraphics');
+  var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0, 0)));
+  JSON.stringify(list.filter(function (w) { return w.kCGWindowLayer === 0; })); // ordinary windows
+]]
+
+local function allWindows()
+  local ok, json = hs.osascript.javascript(CG_LIST)
+  if not ok then error("could not read macOS's window list") end
+  return hs.json.decode(json)
+end
+
+-- Every app window: {id, app, title, place}, grouped by desktop, the shown desktops first, then in desktop order.
+-- Front to back within one, the focused window last (so Enter alone goes to the other window here).
 local function windows(places)
   local byId, order = {}, {}
-  for i, w in ipairs(hs.window.list(true) or {}) do byId[w.kCGWindowNumber], order[w.kCGWindowNumber] = w, i end
+  for i, w in ipairs(allWindows()) do byId[w.kCGWindowNumber], order[w.kCGWindowNumber] = w, i end
   local focused = hs.window.focusedWindow()
   local focusedId = focused and focused:id()
+  local active = hs.spaces.activeSpaces() or {}
   local found = {}
-  for _, place in ipairs(places) do
+  for n, place in ipairs(places) do
+    local group = active[place.uuid] == place.space and 0 or n
     for _, id in ipairs(hs.spaces.windowsForSpace(place.space) or {}) do
       local w = byId[id]
       local size = w and w.kCGWindowBounds
-      -- layer 0: ordinary windows; small ones are tooltips and helpers
-      if w and w.kCGWindowLayer == 0 and size.Width > 200 and size.Height > 100 then
+      if w and size.Width > 200 and size.Height > 100 then -- smaller ones are tooltips and helpers
         local app = hs.application.applicationForPID(w.kCGWindowOwnerPID)
         if app and app:kind() == 1 then -- an app with a Dock icon
-          local win = hs.window.get(id)
+          local win = hs.window.get(id) -- only on a shown desktop
           local title = win and win:title() or ""
           if title == "" then title = w.kCGWindowName or "" end
-          found[#found + 1] = { id = id, app = app, title = title, place = place, rank = order[id] }
+          found[#found + 1] = { id = id, app = app, title = title, place = place, group = group, rank = order[id] }
         end
       end
     end
   end
   table.sort(found, function(a, b)
+    if a.group ~= b.group then return a.group < b.group end
     if (a.id == focusedId) ~= (b.id == focusedId) then return b.id == focusedId end
     return a.rank < b.rank
   end)

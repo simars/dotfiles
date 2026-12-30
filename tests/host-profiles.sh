@@ -3489,7 +3489,7 @@ check "init.lua loads window_picker inside a pcall that alerts" \
 if [[ -n "$lua_bin" ]]; then
     # A stand-in Mac: screen A has desktops 1 (current), 2 and a full-screen space; screen B has one desktop.
     cat > "$work/picker.lua" << 'EOF_LUA'
-local log, choices, chosen = {}, nil, nil
+local log, choices, chosen, switched = {}, nil, nil, false
 local current = { A = 11, B = 21 }
 local onSpace = { [11] = { 1, 2 }, [12] = { 3, 4, 5 }, [13] = { 6 }, [21] = {} }
 local function cg(id, pid, name, layer, w) return { kCGWindowNumber = id, kCGWindowOwnerPID = pid, kCGWindowName = name,
@@ -3500,9 +3500,12 @@ local function app(name, kind) return { name = function() return name end, kind 
 local apps = { [100] = app("Chrome", 1), [200] = app("Slack", 1), [300] = app("Agent", 0) }
 local function screen(id) return { getUUID = function() return id end, name = function() return "Screen " .. id end } end
 hs = {
-  window = { list = function() return list end,
+  -- as on a real Mac: hs.window.list has only what is on screen, the CoreGraphics list has every desktop,
+  -- and hs.window.get only reaches windows on a shown desktop
+  osascript = { javascript = function() return true, "json" end }, json = { decode = function() return list end },
+  window = { list = function() return { list[1], list[2] } end,
     focusedWindow = function() return { id = function() return 1 end } end,
-    get = function(id) if id == 6 then return nil end
+    get = function(id) if id == 6 or (id == 3 and not switched) then return nil end
       return { title = function() return "" end, isMinimized = function() return false end,
         focus = function() log[#log + 1] = "focus " .. id end } end },
   screen = { allScreens = function() return { screen("A"), screen("B") } end, primaryScreen = function() return screen("A") end },
@@ -3521,7 +3524,7 @@ hs = {
     function c.show(self) return self end
     return c end },
 }
-package.loaded.window_keys = { showDesktop = function(g) log[#log + 1] = "desktop " .. g end }
+package.loaded.window_keys = { showDesktop = function(g) switched = true; log[#log + 1] = "desktop " .. g end }
 local M = dofile("dot_hammerspoon/window_picker.lua")
 M.show()
 if arg[1] == "rows" then
@@ -3532,12 +3535,12 @@ else
 end
 EOF_LUA
     picker() { "$lua_bin" "$work/picker.lua" "$1" 2>&1; }
-    check "picker lists app windows on every desktop, the current one last; no agents or slivers" \
-        "notes [Desktop 1 · Chrome · Screen A]|Slack [Desktop 2 · Slack · Screen A]|movie [Full screen · Slack · Screen A]|here [Desktop 1 · Chrome · Screen A]|" \
+    check "picker lists every desktop's app windows, grouped: the shown desktop first, its focused window last" \
+        "notes [Desktop 1 · Chrome · Screen A]|here [Desktop 1 · Chrome · Screen A]|Slack [Desktop 2 · Slack · Screen A]|movie [Full screen · Slack · Screen A]|" \
         "$(picker rows)"
     check "picker: a window on the current desktop is focused without switching" "focus 2" "$(picker 1)"
-    check "picker: a window on another desktop switches there first" "desktop 2; focus 3" "$(picker 2)"
-    check "picker: a full-screen window with no handle activates its app" "activate Slack" "$(picker 3)"
+    check "picker: a window on another desktop switches there, then focuses it" "desktop 2; focus 3" "$(picker 3)"
+    check "picker: a full-screen window with no handle activates its app" "activate Slack" "$(picker 4)"
     check "picker: Esc does nothing" "" "$(picker esc)"
 fi
 

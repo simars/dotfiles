@@ -25,7 +25,7 @@ The keys are in the cheatsheet's [Window Keys](../CHEATSHEET.md#window-keys) gro
 
 **Caps+J** lists every open window on every desktop or workspace. Type part of a title, app name or desktop number and press Enter to go to that window; Esc closes the list.
 
-* **On the Mac** (also Ctrl+Option+Cmd+J) it is Hammerspoon's search list. A window macOS gives no title for is listed under its app's name. A window on another desktop is reached by switching there first, as Caps+1–9 does. Minimized windows that are on no desktop are not listed: Cmd+Ctrl+U brings them back. Where: `~/.hammerspoon/window_picker.lua` (chezmoi).
+* **On the Mac** (also Ctrl+Option+Cmd+J) it is Hammerspoon's search list. The list is grouped by desktop: the one you are on first, then the others in order. A window macOS gives no title for is listed under its app's name. A window on another desktop is reached by switching there first, as Caps+1–9 does. Minimized windows that are on no desktop are not listed: Cmd+Ctrl+U brings them back. Where: `~/.hammerspoon/window_picker.lua` (chezmoi).
 * **On Omarchy** it is Omarchy's menu, most recently used window first, so Caps+J then Enter goes back to the previous window. Where: the private guide `~/guides/omarchy/desktop-keys`.
 
 ## Lost and Minimized Windows
