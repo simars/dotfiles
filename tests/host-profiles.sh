@@ -3501,6 +3501,12 @@ if arg[1] == "sticky" then -- one window that macOS has on every desktop of scre
   list[#list + 1] = cg(7, 100, "pinned")
   for _, space in ipairs({ 11, 12, 13 }) do table.insert(onSpace[space], 7) end
 end
+if arg[1] == "unreported" then -- neither is reported by its app: a hidden panel on every desktop, and a window on one
+  list[#list + 1] = cg(8, 100, "panel")
+  list[#list + 1] = cg(9, 100, "quiet")
+  for _, space in ipairs({ 11, 12, 13 }) do table.insert(onSpace[space], 8) end
+  table.insert(onSpace[11], 9)
+end
 local slide = tonumber(arg[2] or "0") -- how many looks macOS takes to show the desktop asked for
 local looks, waited = 0, 0
 local function handle(id) return { id = function() return id end, title = function() return "" end,
@@ -3516,7 +3522,7 @@ local function app(pid, name, kind) return { name = function() return name end, 
       for _, space in pairs(current) do
         for _, id in ipairs(onSpace[space]) do shown = shown or id == w.id end
       end
-      if w.pid == pid and shown then found[#found + 1] = handle(w.id) end
+      if w.pid == pid and shown and w.id < 8 then found[#found + 1] = handle(w.id) end
     end
     return found
   end } end
@@ -3557,7 +3563,7 @@ local M = dofile("dot_hammerspoon/window_picker.lua")
 M.show()
 if arg[1] == "asked" then
   io.write("Chrome ", asked.Chrome or 0, ", Slack ", asked.Slack or 0, ", Agent ", asked.Agent or 0)
-elseif arg[1] == "rows" or arg[1] == "sticky" then
+elseif arg[1] == "rows" or arg[1] == "sticky" or arg[1] == "unreported" then
   for _, c in ipairs(choices) do io.write(c.text, " [", c.subText, "]|") end
 else
   if arg[1] ~= "esc" then chosen(choices[tonumber(arg[1])]) else chosen(nil) end
@@ -3572,6 +3578,9 @@ EOF_LUA
     check "picker lists a window that is on every desktop once, with the shown desktop, as All desktops" \
         "notes [Desktop 1 · Chrome · Screen A]|pinned [All desktops · Chrome · Screen A]|here [Desktop 1 · Chrome · Screen A]|Slack [Desktop 2 · Slack · Screen A]|movie [Full screen · Slack · Screen A]|" \
         "$(picker sticky)"
+    check "picker leaves out a window on every desktop that its app doesn't report, never one on a single desktop" \
+        "notes [Desktop 1 · Chrome · Screen A]|quiet [Desktop 1 · Chrome · Screen A]|here [Desktop 1 · Chrome · Screen A]|Slack [Desktop 2 · Slack · Screen A]|movie [Full screen · Slack · Screen A]|" \
+        "$(picker unreported)"
     check "picker: a window on the current desktop is focused without switching" "focus 2" "$(picker 1)"
     check "picker: a window on another desktop switches there, then focuses it" "desktop 2; focus 3" "$(picker 3)"
     check "picker: a full-screen window with no handle activates its app" "activate Slack" "$(picker 4)"

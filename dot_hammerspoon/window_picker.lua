@@ -63,11 +63,18 @@ local function windows(places)
           local win = asked[w.pid][id]
           local title = win and win:title() or ""
           if title == "" then title = w.name end
-          entry = { id = id, app = app, title = title, place = place, group = group, rank = order[id] }
+          entry = { id = id, app = app, title = title, place = place, group = group, rank = order[id],
+            reported = win ~= nil }
           found[#found + 1], listed[id] = entry, entry
         end
       end
     end
+  end
+  -- An app answers for its windows on a shown desktop. One on every desktop that it leaves out there is a hidden
+  -- panel (Claude has two): nothing to jump to.
+  for i = #found, 1, -1 do
+    local e = found[i]
+    if e.everywhere and e.group == 0 and not e.reported then table.remove(found, i) end
   end
   table.sort(found, function(a, b)
     if a.group ~= b.group then return a.group < b.group end
