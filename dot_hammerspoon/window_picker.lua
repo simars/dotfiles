@@ -47,17 +47,25 @@ local function windows(places)
   local focusedId = focused and focused:id()
   local active = hs.spaces.activeSpaces() or {}
   local found, asked = {}, {} -- asked: each app's windows, by pid
+  local listed = {} -- by id: a window on every desktop comes up once for each, and is listed once
   for n, place in ipairs(places) do
     local group = active[place.uuid] == place.space and 0 or n
     for _, id in ipairs(hs.spaces.windowsForSpace(place.space) or {}) do
       local w = byId[id]
       local app = w and hs.application.applicationForPID(w.pid)
       if app and app:kind() == 1 then -- an app with a Dock icon
-        asked[w.pid] = asked[w.pid] or handles(app)
-        local win = asked[w.pid][id]
-        local title = win and win:title() or ""
-        if title == "" then title = w.name end
-        found[#found + 1] = { id = id, app = app, title = title, place = place, group = group, rank = order[id] }
+        local entry = listed[id]
+        if entry then
+          entry.everywhere = true
+          if group == 0 then entry.place, entry.group = place, group end -- no switch needed to reach it
+        else
+          asked[w.pid] = asked[w.pid] or handles(app)
+          local win = asked[w.pid][id]
+          local title = win and win:title() or ""
+          if title == "" then title = w.name end
+          entry = { id = id, app = app, title = title, place = place, group = group, rank = order[id] }
+          found[#found + 1], listed[id] = entry, entry
+        end
       end
     end
   end
@@ -133,7 +141,7 @@ function M.show()
   local found = windows(spaces())
   local choices = {}
   for i, w in ipairs(found) do
-    local sub = w.place.label .. " · " .. w.app:name()
+    local sub = (w.everywhere and "All desktops" or w.place.label) .. " · " .. w.app:name()
     if w.place.screen then sub = sub .. " · " .. w.place.screen end
     choices[#choices + 1] = { text = w.title ~= "" and w.title or w.app:name(), subText = sub, index = i }
   end

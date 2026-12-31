@@ -3497,6 +3497,10 @@ local onSpace = { [11] = { 1, 2 }, [12] = { 3, 4, 5 }, [13] = { 6 }, [21] = {} }
 -- what CG_LIST returns: ordinary windows only, already filtered and trimmed (its filter is tested with node below)
 local function cg(id, pid, name) return { id = id, pid = pid, name = name } end
 local list = { cg(1, 100, "here"), cg(2, 100, "notes"), cg(3, 200, ""), cg(4, 300, "helper"), cg(6, 200, "movie") }
+if arg[1] == "sticky" then -- one window that macOS has on every desktop of screen A
+  list[#list + 1] = cg(7, 100, "pinned")
+  for _, space in ipairs({ 11, 12, 13 }) do table.insert(onSpace[space], 7) end
+end
 local slide = tonumber(arg[2] or "0") -- how many looks macOS takes to show the desktop asked for
 local looks, waited = 0, 0
 local function handle(id) return { id = function() return id end, title = function() return "" end,
@@ -3553,7 +3557,7 @@ local M = dofile("dot_hammerspoon/window_picker.lua")
 M.show()
 if arg[1] == "asked" then
   io.write("Chrome ", asked.Chrome or 0, ", Slack ", asked.Slack or 0, ", Agent ", asked.Agent or 0)
-elseif arg[1] == "rows" then
+elseif arg[1] == "rows" or arg[1] == "sticky" then
   for _, c in ipairs(choices) do io.write(c.text, " [", c.subText, "]|") end
 else
   if arg[1] ~= "esc" then chosen(choices[tonumber(arg[1])]) else chosen(nil) end
@@ -3565,6 +3569,9 @@ EOF_LUA
     check "picker lists every desktop's app windows, grouped: the shown desktop first, its focused window last" \
         "notes [Desktop 1 · Chrome · Screen A]|here [Desktop 1 · Chrome · Screen A]|Slack [Desktop 2 · Slack · Screen A]|movie [Full screen · Slack · Screen A]|" \
         "$(picker rows)"
+    check "picker lists a window that is on every desktop once, with the shown desktop, as All desktops" \
+        "notes [Desktop 1 · Chrome · Screen A]|pinned [All desktops · Chrome · Screen A]|here [Desktop 1 · Chrome · Screen A]|Slack [Desktop 2 · Slack · Screen A]|movie [Full screen · Slack · Screen A]|" \
+        "$(picker sticky)"
     check "picker: a window on the current desktop is focused without switching" "focus 2" "$(picker 1)"
     check "picker: a window on another desktop switches there, then focuses it" "desktop 2; focus 3" "$(picker 3)"
     check "picker: a full-screen window with no handle activates its app" "activate Slack" "$(picker 4)"
