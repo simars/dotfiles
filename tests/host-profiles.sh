@@ -3606,5 +3606,14 @@ EOF_JS
         '[{"id":1,"pid":101,"name":"one"},{"id":5,"pid":105,"name":""}]' "$(node "$work/cg-list.js" 2>&1)"
 fi
 
+# The lint CI runs first (its own job there, so not repeated in the test matrix): a warning here stops every CI job.
+if [[ -z "${CHEZMOI_CI:-}" ]]; then
+    if command -v shellcheck > /dev/null 2>&1; then
+        check "every shell script passes shellcheck, as CI's lint job runs it" 0 "$(bash tests/shellcheck.sh >&2; echo $?)"
+    else
+        echo "SKIP shellcheck is not installed: CI's lint job is not checked here"
+    fi
+fi
+
 echo "$pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

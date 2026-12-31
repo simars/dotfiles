@@ -33,9 +33,7 @@ jobs:
           sudo apt-get install -y shellcheck
 
       - name: Validate Non-Template Shell Scripts
-        run: |
-          # modify-json.sh is a Go template body (it starts with {{), not shell; templates are checked rendered by the tests.
-          find . -type f -name "*.sh" -not -name "*.tmpl" -not -path "./.chezmoitemplates/modify-json.sh" -exec shellcheck {} +
+        run: bash tests/shellcheck.sh
 
   test-matrix:
     name: Test Apply (${{ matrix.os }})
@@ -68,18 +66,20 @@ jobs:
 
       - name: Install chezmoi & age
         run: |
+          # chezmoi's own binary everywhere: Homebrew has no bottles for the Intel runner, and building chezmoi and Go
+          # from source took 11 minutes. No file here is encrypted, so macOS needs no age (see the key step below).
+          sh -c "$(curl -fsLS https://get.chezmoi.io)" -- -b "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           if [[ "${{ runner.os }}" == "macOS" ]]; then
-            brew install chezmoi age lua  # lua: the window-keys tests (tests/host-profiles.sh)
+            brew install lua  # lua: the window-keys tests (tests/host-profiles.sh)
           else
-            sh -c "$(curl -fsLS https://get.chezmoi.io)" -- -b "$HOME/.local/bin"
-            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
             sudo apt-get update -y && sudo apt-get install -y age lua5.4  # lua5.4: the window-keys tests
           fi
 
       - name: Generate Mock Age Identity Key
         run: |
           mkdir -p ~/.config/chezmoi
-          age-keygen -o ~/.config/chezmoi/key.txt
+          chezmoi age-keygen -o ~/.config/chezmoi/key.txt
           chmod 600 ~/.config/chezmoi/key.txt
 
       - name: Initialize chezmoi & Render Config
