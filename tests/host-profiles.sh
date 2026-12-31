@@ -3491,15 +3491,32 @@ check "init.lua loads window_picker inside a pcall that alerts" \
 if [[ -n "$lua_bin" ]]; then
     # A stand-in Mac: screen A has desktops 1 (current), 2 and a full-screen space; screen B has one desktop.
     cat > "$work/picker.lua" << 'EOF_LUA'
-local log, choices, chosen, switched = {}, nil, nil, false
+local log, choices, chosen, switched, asked = {}, nil, nil, nil, {}
 local current = { A = 11, B = 21 }
 local onSpace = { [11] = { 1, 2 }, [12] = { 3, 4, 5 }, [13] = { 6 }, [21] = {} }
-local function cg(id, pid, name, layer, w) return { kCGWindowNumber = id, kCGWindowOwnerPID = pid, kCGWindowName = name,
-  kCGWindowLayer = layer or 0, kCGWindowBounds = { Width = w or 800, Height = 600 } } end
-local list = { cg(1, 100, "here"), cg(2, 100, "notes"), cg(3, 200, ""), cg(4, 300, "helper"), cg(5, 100, "tiny", 0, 50), cg(6, 200, "movie") }
-local function app(name, kind) return { name = function() return name end, kind = function() return kind end,
-  activate = function() log[#log + 1] = "activate " .. name end } end
-local apps = { [100] = app("Chrome", 1), [200] = app("Slack", 1), [300] = app("Agent", 0) }
+-- what CG_LIST returns: ordinary windows only, already filtered and trimmed (its filter is tested with node below)
+local function cg(id, pid, name) return { id = id, pid = pid, name = name } end
+local list = { cg(1, 100, "here"), cg(2, 100, "notes"), cg(3, 200, ""), cg(4, 300, "helper"), cg(6, 200, "movie") }
+local slide = tonumber(arg[2] or "0") -- how many looks macOS takes to show the desktop asked for
+local looks, waited = 0, 0
+local function handle(id) return { id = function() return id end, title = function() return "" end,
+  isMinimized = function() return false end, focus = function() log[#log + 1] = "focus " .. id end } end
+-- as on a real Mac: an app only answers for its windows on a shown desktop
+local function app(pid, name, kind) return { name = function() return name end, kind = function() return kind end,
+  pid = function() return pid end, activate = function() log[#log + 1] = "activate " .. name end,
+  allWindows = function()
+    asked[name] = (asked[name] or 0) + 1
+    local found = {}
+    for _, w in ipairs(list) do
+      local shown = false
+      for _, space in pairs(current) do
+        for _, id in ipairs(onSpace[space]) do shown = shown or id == w.id end
+      end
+      if w.pid == pid and shown then found[#found + 1] = handle(w.id) end
+    end
+    return found
+  end } end
+local apps = { [100] = app(100, "Chrome", 1), [200] = app(200, "Slack", 1), [300] = app(300, "Agent", 0) }
 local function screen(id) return { getUUID = function() return id end, name = function() return "Screen " .. id end } end
 hs = {
   -- as on a real Mac: hs.window.list has only what is on screen, the CoreGraphics list has every desktop,
@@ -3507,16 +3524,21 @@ hs = {
   osascript = { javascript = function() return true, "json" end }, json = { decode = function() return list end },
   window = { list = function() return { list[1], list[2] } end,
     focusedWindow = function() return { id = function() return 1 end } end,
-    get = function(id) if id == 6 or (id == 3 and not switched) then return nil end
-      return { title = function() return "" end, isMinimized = function() return false end,
-        focus = function() log[#log + 1] = "focus " .. id end } end },
+    -- hs.window.get asks every running app, each time: too slow to use
+    get = function() error("hs.window.get") end },
   screen = { allScreens = function() return { screen("A"), screen("B") } end, primaryScreen = function() return screen("A") end },
-  spaces = { windowsForSpace = function(s) return onSpace[s] end, activeSpaces = function() return current end,
+  spaces = { windowsForSpace = function(s) return onSpace[s] end,
+    activeSpaces = function()
+      if switched then
+        if looks >= slide then current.A = switched else looks = looks + 1 end
+      end
+      return current
+    end,
     data_managedDisplaySpaces = function() return {
       { ["Display Identifier"] = "A", Spaces = { { ManagedSpaceID = 11, type = 0 }, { ManagedSpaceID = 12, type = 0 }, { ManagedSpaceID = 13, type = 4 } } },
       { ["Display Identifier"] = "B", Spaces = { { ManagedSpaceID = 21, type = 0 } } } } end },
   application = { applicationForPID = function(pid) return apps[pid] end },
-  timer = { doAfter = function(_, fn) fn() return {} end },
+  timer = { doAfter = function(s, fn) waited = waited + s; fn() return {} end },
   alert = { show = function(m) log[#log + 1] = "alert " .. m end },
   chooser = { new = function(fn) chosen = fn
     local c = {}
@@ -3526,17 +3548,20 @@ hs = {
     function c.show(self) return self end
     return c end },
 }
-package.loaded.window_keys = { showDesktop = function(g) switched = true; log[#log + 1] = "desktop " .. g end }
+package.loaded.window_keys = { showDesktop = function(g) switched = 10 + g; log[#log + 1] = "desktop " .. g end }
 local M = dofile("dot_hammerspoon/window_picker.lua")
 M.show()
-if arg[1] == "rows" then
+if arg[1] == "asked" then
+  io.write("Chrome ", asked.Chrome or 0, ", Slack ", asked.Slack or 0, ", Agent ", asked.Agent or 0)
+elseif arg[1] == "rows" then
   for _, c in ipairs(choices) do io.write(c.text, " [", c.subText, "]|") end
 else
   if arg[1] ~= "esc" then chosen(choices[tonumber(arg[1])]) else chosen(nil) end
   io.write(table.concat(log, "; "))
+  if arg[2] then io.write(string.format(" after %.2f s", waited)) end
 end
 EOF_LUA
-    picker() { "$lua_bin" "$work/picker.lua" "$1" 2>&1; }
+    picker() { "$lua_bin" "$work/picker.lua" "$@" 2>&1; }
     check "picker lists every desktop's app windows, grouped: the shown desktop first, its focused window last" \
         "notes [Desktop 1 · Chrome · Screen A]|here [Desktop 1 · Chrome · Screen A]|Slack [Desktop 2 · Slack · Screen A]|movie [Full screen · Slack · Screen A]|" \
         "$(picker rows)"
@@ -3544,6 +3569,25 @@ EOF_LUA
     check "picker: a window on another desktop switches there, then focuses it" "desktop 2; focus 3" "$(picker 3)"
     check "picker: a full-screen window with no handle activates its app" "activate Slack" "$(picker 4)"
     check "picker: Esc does nothing" "" "$(picker esc)"
+    check "picker asks each listed app for its windows once, and no other app" "Chrome 1, Slack 1, Agent 0" "$(picker asked)"
+    check "picker: a quick desktop switch is not waited out" "desktop 2; focus 3 after 0.15 s" "$(picker 3 0)"
+    check "picker: a slow desktop switch is waited for" "desktop 2; focus 3 after 0.65 s" "$(picker 3 10)"
+    check "picker: a desktop that never shows is given up on after 1.5 s" "desktop 2; activate Slack after 1.60 s" "$(picker 3 999)"
+fi
+
+# CoreGraphics lists every surface (1,614 on one Mac, 2 s to decode in Hammerspoon): the script sends only what is used.
+if command -v node > /dev/null 2>&1; then
+    cat > "$work/cg-list.js" << 'EOF_JS'
+const src = require("fs").readFileSync("dot_hammerspoon/window_picker.lua", "utf8").match(/CG_LIST = \[\[\n([\s\S]*?)\]\]/)[1];
+const w = (id, layer, width, height, name) => ({ kCGWindowNumber: id, kCGWindowOwnerPID: 100 + id, kCGWindowLayer: layer,
+  kCGWindowName: name, kCGWindowBounds: { Width: width, Height: height }, kCGWindowSharingState: 1 });
+const list = [w(1, 0, 800, 600, "one"), w(2, 25, 800, 600, "menu"), w(3, 0, 200, 600), w(4, 0, 800, 100), w(5, 0, 201, 101)];
+const $ = { CGWindowListCopyWindowInfo: () => list };
+const ObjC = { import: () => {}, deepUnwrap: (x) => x, castRefToObject: (x) => x };
+process.stdout.write(new Function("ObjC", "$", "return eval(" + JSON.stringify(src) + ")")(ObjC, $));
+EOF_JS
+    check "picker's window list: ordinary windows of a real size, with only id, pid and name" \
+        '[{"id":1,"pid":101,"name":"one"},{"id":5,"pid":105,"name":""}]' "$(node "$work/cg-list.js" 2>&1)"
 fi
 
 echo "$pass passed, $fail failed"

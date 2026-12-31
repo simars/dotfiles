@@ -5,15 +5,20 @@
 
 local M = {}
 
-local SWITCH = 1.0 -- s, macOS's slide to another desktop
+local STEP = 0.05 -- s, between looks for the desktop being slid to
+local LOOKS = 30 -- the most looks: 1.5 s, then the app is just activated
 local SETTLE = 0.1 -- s, for the list to close and hand focus back
 
 -- macOS's list of every window on every desktop, front to back. hs.window.list has only what is on screen, whatever
--- it is asked for, so CoreGraphics is read directly (titles need Hammerspoon to have Screen Recording).
+-- it is asked for, so CoreGraphics is read directly (titles need Hammerspoon to have Screen Recording). The list is
+-- mostly invisible surfaces (1,614 entries on one Mac, 2 s to decode), so only what is used comes back.
 local CG_LIST = [[
   ObjC.import('CoreGraphics');
   var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0, 0)));
-  JSON.stringify(list.filter(function (w) { return w.kCGWindowLayer === 0; })); // ordinary windows
+  JSON.stringify(list.filter(function (w) {
+    var size = w.kCGWindowBounds; // ordinary windows; smaller ones are tooltips and helpers
+    return w.kCGWindowLayer === 0 && size.Width > 200 && size.Height > 100;
+  }).map(function (w) { return { id: w.kCGWindowNumber, pid: w.kCGWindowOwnerPID, name: w.kCGWindowName || "" }; }));
 ]]
 
 local function allWindows()
@@ -22,28 +27,37 @@ local function allWindows()
   return hs.json.decode(json)
 end
 
+-- The app's windows by id: only those on a shown desktop. Never hs.window.get, which asks every running app each
+-- time it is called.
+local function handles(app)
+  local byId = {}
+  for _, win in ipairs(app:allWindows()) do
+    local id = win:id()
+    if id then byId[id] = win end
+  end
+  return byId
+end
+
 -- Every app window: {id, app, title, place}, grouped by desktop, the shown desktops first, then in desktop order.
 -- Front to back within one, the focused window last (so Enter alone goes to the other window here).
 local function windows(places)
   local byId, order = {}, {}
-  for i, w in ipairs(allWindows()) do byId[w.kCGWindowNumber], order[w.kCGWindowNumber] = w, i end
+  for i, w in ipairs(allWindows()) do byId[w.id], order[w.id] = w, i end
   local focused = hs.window.focusedWindow()
   local focusedId = focused and focused:id()
   local active = hs.spaces.activeSpaces() or {}
-  local found = {}
+  local found, asked = {}, {} -- asked: each app's windows, by pid
   for n, place in ipairs(places) do
     local group = active[place.uuid] == place.space and 0 or n
     for _, id in ipairs(hs.spaces.windowsForSpace(place.space) or {}) do
       local w = byId[id]
-      local size = w and w.kCGWindowBounds
-      if w and size.Width > 200 and size.Height > 100 then -- smaller ones are tooltips and helpers
-        local app = hs.application.applicationForPID(w.kCGWindowOwnerPID)
-        if app and app:kind() == 1 then -- an app with a Dock icon
-          local win = hs.window.get(id) -- only on a shown desktop
-          local title = win and win:title() or ""
-          if title == "" then title = w.kCGWindowName or "" end
-          found[#found + 1] = { id = id, app = app, title = title, place = place, group = group, rank = order[id] }
-        end
+      local app = w and hs.application.applicationForPID(w.pid)
+      if app and app:kind() == 1 then -- an app with a Dock icon
+        asked[w.pid] = asked[w.pid] or handles(app)
+        local win = asked[w.pid][id]
+        local title = win and win:title() or ""
+        if title == "" then title = w.name end
+        found[#found + 1] = { id = id, app = app, title = title, place = place, group = group, rank = order[id] }
       end
     end
   end
@@ -83,18 +97,36 @@ local function spaces()
 end
 
 local function focus(entry)
-  local win = hs.window.get(entry.id) -- again: a window on another desktop may only be reachable once it shows
+  local win = handles(entry.app)[entry.id] -- again: a window on another desktop is only reachable once it shows
   if not win then return entry.app:activate() end
   if win:isMinimized() then win:unminimize() end
   win:focus()
 end
 
+local function shown(place)
+  return (hs.spaces.activeSpaces() or {})[place.uuid] == place.space
+end
+
+local function after(seconds, fn)
+  M.timer = hs.timer.doAfter(seconds, fn)
+end
+
+-- Focus once macOS shows the desktop and the app answers for the window there.
+local function focusWhenShown(entry, looks)
+  after(STEP, function()
+    if looks <= 1 or (shown(entry.place) and handles(entry.app)[entry.id]) then
+      after(SETTLE, function() focus(entry) end)
+    else
+      focusWhenShown(entry, looks - 1)
+    end
+  end)
+end
+
 local function jump(entry)
   local place = entry.place
-  local shown = (hs.spaces.activeSpaces() or {})[place.uuid] == place.space
-  local switch = not shown and place.desktop
-  if switch then require("window_keys").showDesktop(place.desktop) end
-  M.timer = hs.timer.doAfter(switch and SWITCH or SETTLE, function() focus(entry) end)
+  if shown(place) or not place.desktop then return after(SETTLE, function() focus(entry) end) end
+  require("window_keys").showDesktop(place.desktop)
+  focusWhenShown(entry, LOOKS)
 end
 
 function M.show()
