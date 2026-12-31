@@ -294,7 +294,7 @@ for ed in vim nvim; do
     command -v "$ed" > /dev/null 2>&1 || continue
     pn="$work/pane-nav-$ed"; mkdir -p "$pn/bin"
     printf '#!/bin/sh\necho "$*" >> "%s/calls"\n' "$pn" > "$pn/bin/tmux"; chmod +x "$pn/bin/tmux"; : > "$pn/calls"
-    PATH="$pn/bin:$PATH" TMUX=/tmp/stub,1,0 TMUX_PANE=%7 HERDR_PANE_ID= "$ed" -u NONE -N -i NONE -es \
+    PATH="$pn/bin:$PATH" TMUX=/tmp/stub,1,0 TMUX_PANE=%7 HERDR_PANE_ID='' "$ed" -u NONE -N -i NONE -es \
         -c "source private_dot_vim/plugin/pane-navigate.vim" -c "vsplit" \
         -c "call writefile([winnr()], '$pn/win', 'a')" -c "call PaneNavigate('l')" -c "call writefile([winnr()], '$pn/win', 'a')" \
         -c "call PaneNavigate('l')" -c "call writefile([winnr()], '$pn/win', 'a')" -c "qa!" < /dev/null > /dev/null 2>&1
